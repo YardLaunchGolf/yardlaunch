@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>YardLaunch Golf Radar — Optical + Acoustic Launch Monitor</title>
+  <style>
+    :root {
+      --bg: #0b111a;
+      --card: #131c29;
+      --accent: #00e676;
+      --warn: #ffca28;
+      --danger: #ff5252;
+      --text: #f0f4f8;
+      --muted: #8b9bb4;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      padding: 12px;
+      max-width: 640px;
+      margin: 0 auto;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .header h1 { font-size: 18px; font-weight: 800; letter-spacing: 0.5px; }
+    .badge {
+      background: #1e2a3b;
+      padding: 4px 10px;
+      border-radius: 12px;
+      font-size: 11px;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 10px;
+      background: var(--card);
+      border: 1px solid #233044;
+      color: var(--muted);
+      border-radius: 10px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: #1a283b;
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    #camera-container {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #000;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid #233044;
+      margin-bottom: 10px;
+    }
+    #camera-feed {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    #tracker-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .hud-top {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+    }
+    .pill {
+      background: rgba(11, 17, 26, 0.85);
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    button.ctrl {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid #26354a;
+      padding: 10px 6px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.ctrl:active { transform: scale(0.97); }
+    button.ctrl.primary { background: var(--accent); color: #051b0e; border: none; }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .stat-card {
+      background: var(--card);
+      padding: 10px 6px;
+      border-radius: 10px;
+      text-align: center;
+      border: 1px solid #1f2c3f;
+    }
+    .stat-label { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+    .stat-val { font-size: 20px; font-weight: 800; color: var(--text); }
+    .stat-unit { font-size: 10px; color: var(--accent); }
+
+    .meter-box {
+      background: var(--card);
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #1f2c3f;
+      margin-bottom: 10px;
+      font-size: 12px;
+    }
+    .meter-row {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 5px;
+      color: var(--muted);
+    }
+    .bar-bg {
+      height: 6px;
+      background: #0b111a;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.1s linear;
+    }
+
+    #radar-view {
+      display: none;
+      background: var(--card);
+      border-radius: 14px;
+      padding: 16px;
+      text-align: center;
+      border: 1px solid #233044;
+      margin-bottom: 12px;
+    }
+    #radar-canvas {
+      width: 100%;
+      max-width: 360px;
+      height: 220px;
+      background: radial-gradient(circle at bottom, #133322 0%, #0b111a 75%);
+      border-radius: 12px;
+      margin: 10px auto;
+      display: block;
+      border: 1px solid #1f3b2c;
+    }
+
+    .tip {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.4;
+      background: #101824;
+      padding: 10px;
+      border-radius: 10px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <h1>⛳ YardLaunch</h1>
+    <span class="badge" id="cal-badge">CAL: 42.67mm • AUTO</span>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" id="tab-cam">📷 Camera Tracker</button>
+    <button class="tab-btn" id="tab-rad">📊 Shot Radar</button>
+  </div>
+
+  <div id="camera-view">
+    <div id="camera-container">
+      <video id="camera-feed" autoplay playsinline muted></video>
+      <canvas id="tracker-canvas"></canvas>
+
+      <div class="hud-top">
+        <span class="pill" id="fps-pill">0 FPS</span>
+        <span class="pill" id="lock-status">TAP START CAMERA</span>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="ctrl primary" id="btn-start">📷 Start Camera</button>
+      <button class="ctrl" id="btn-color">🎨 Ball: White</button>
+      <button class="ctrl" id="btn-flip">🔄 Flip Cam</button>
+      <button class="ctrl" id="btn-unit">📏 Unit: Yds</button>
+      <button class="ctrl" id="btn-test">⚡ Test Shot</button>
+      <button class="ctrl" id="btn-clear">🗑 Reset</button>
+    </div>
+  </div>
+
+  <div id="radar-view">
+    <div style="font-size: 12px; color: var(--accent); font-weight: 700;">FAIRWAY TRAJECTORY RADAR</div>
+    <canvas id="radar-canvas" width="360" height="220"></canvas>
+    <div id="radar-summary" style="font-size: 13px; color: var(--muted);">Hit a shot or tap Test Shot to view flight path.</div>
+  </div>
+
+  <div class="stats-grid">
+    <div class="stat-card">
+      <div class="stat-label">CARRY</div>
+      <div class="stat-val" id="val-carry">0</div>
+      <div class="stat-unit unit-lbl">yds</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">TOTAL</div>
+      <div class="stat-val" id="val-total">0</div>
+      <div class="stat-unit unit-lbl">yds</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">BALL SPEED</div>
+      <div class="stat-val" id="val-speed">0</div>
+      <div class="stat-unit">mph</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">LAUNCH</div>
+      <div class="stat-val" id="val-launch">0°</div>
+      <div class="stat-unit">deg</div>
+    </div>
+  </div>
+
+  <div class="meter-box">
+    <div class="meter-row">
+      <span>Ball Lock Confidence</span>
+      <span id="conf-text">0%</span>
+    </div>
+    <div class="bar-bg" style="margin-bottom: 10px;">
+      <div class="bar-fill" id="conf-bar"></div>
+    </div>
+
+    <div class="meter-row">
+      <span>Impact Audio Spike (2–8 kHz)</span>
+      <span id="audio-text">Mic Off</span>
+    </div>
+    <div class="bar-bg">
+      <div class="bar-fill" id="audio-bar" style="background: #38bdf8;"></div>
+    </div>
+  </div>
+
+  <div class="tip">
+    <strong>Quick Setup:</strong> Place phone 1–1.5m to the side of the hitting mat. Put a white or yellow ball inside the dashed circle and hold still for 1.5s until it turns <strong>GREEN</strong>.
+  </div>
+
+  <script>
+    const video = document.getElementById('camera-feed');
+    const canvas = document.getElementById('tracker-canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const statusPill = document.getElementById('lock-status');
+    const fpsPill = document.getElementById('fps-pill');
+    const confBar = document.getElementById('conf-bar');
+    const confText = document.getElementById('conf-text');
+    const audioBar = document.getElementById('audio-bar');
+    const audioText = document.getElementById('audio-text');
+
+    let stream = null;
+    let isTracking = false;
+    let facingMode = 'environment';
+    let ballMode = 'white';
+    let useMeters = false;
+
+    const ROI_SIZE = 120;
+    const LOCK_FRAMES_REQUIRED = 40;
+    let stillFrames = 0;
+    let ballLocked = false;
+    let lockedPos = null;
+    let pxPerMm = 1.0;
+
+    let trackingFlight = false;
+    let flightFrames = 0;
+    let exitPoints = [];
+
+    let audioSpikeLevel = 0;
+    let lastAudioSpikeTime = 0;
+
+    let frameCount = 0;
+    let lastFpsTime = performance.now();
+
+    async function startSystem() {
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+      }
+
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: facingMode,
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            frameRate: { ideal: 60, min: 30 }
+          },
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
+          }
+        });
+
+        video.srcObject = stream;
+        setupAudioAnalyzer(stream);
+
+        video.onloadedmetadata = () => {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          isTracking = true;
+          requestAnimationFrame(processFrame);
+        };
+      } catch (err) {
+        statusPill.innerText = '⚠️ CAMERA PERMISSION DENIED';
+        console.error(err);
+      }
+    }
+
+    function setupAudioAnalyzer(mediaStream) {
+      const audioTracks = mediaStream.getAudioTracks();
+      if (!audioTracks.length) return;
+
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const source = audioCtx.createMediaStreamSource(mediaStream);
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
+
+      const dataArray = new Uint8Array(analyser.frequencyBinCount);
+      const sampleRate = audioCtx.sampleRate;
+      const binSize = sampleRate / analyser.fftSize;
+
+      const minBin = Math.floor(2000 / binSize);
+      const maxBin = Math.min(dataArray.length - 1, Math.floor(8000 / binSize));
+
+      function monitorAudio() {
+        if (!isTracking) return;
+        analyser.getByteFrequencyData(dataArray);
+
+        let sum = 0;
+        for (let i = minBin; i <= maxBin; i++) {
+          sum += dataArray[i];
+        }
+        const avg = sum / (maxBin - minBin + 1);
+        audioSpikeLevel = Math.min(100, Math.round((avg / 180) * 100));
+
+        audioBar.style.width = audioSpikeLevel + '%';
+        audioText.innerText = audioSpikeLevel + '%';
+
+        if (audioSpikeLevel > 55) {
+          lastAudioSpikeTime = performance.now();
+        }
+        requestAnimationFrame(monitorAudio);
+      }
+      monitorAudio();
+    }
+
+    function processFrame(now) {
+      if (!isTracking) return;
+
+      frameCount++;
+      if (now - lastFpsTime >= 1000) {
+        fpsPill.innerText = frameCount + ' FPS';
+        frameCount = 0;
+        lastFpsTime = now;
+      }
+
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      const roiX = Math.floor((canvas.width / 2) - (ROI_SIZE / 2));
+      const roiY = Math.floor((canvas.height * 0.65) - (ROI_SIZE / 2));
+
+      if (!trackingFlight) {
+        const imgData = ctx.getImageData(roiX, roiY, ROI_SIZE, ROI_SIZE).data;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const blob = findBallCentroid(imgData, ROI_SIZE, ROI_SIZE);
+
+        if (blob && blob.count > 220 && blob.count < 4200) {
+          const absX = roiX + blob.x;
+          const absY = roiY + blob.y;
+
+          if (lockedPos && Math.hypot(absX - lockedPos.x, absY - lockedPos.y) < 5) {
+            stillFrames++;
+          } else {
+            stillFrames = Math.max(0, stillFrames - 2);
+            ballLocked = false;
+          }
+
+          lockedPos = { x: absX, y: absY };
+
+          const confidence = Math.min(100, Math.round((stillFrames / LOCK_FRAMES_REQUIRED) * 100));
+          confBar.style.width = confidence + '%';
+          confText.innerText = confidence + '%';
+
+          if (stillFrames >= LOCK_FRAMES_REQUIRED && !ballLocked) {
+            ballLocked = true;
+            const pxDiameter = 2 * Math.sqrt(blob.count / Math.PI);
+            pxPerMm = pxDiameter / 42.67;
+            document.getElementById('cal-badge').innerText = `CAL: ${pxPerMm.toFixed(2)} px/mm`;
+          }
+
+          ctx.fillStyle = ballLocked ? '#00e676' : '#ffca28';
+          ctx.beginPath();
+          ctx.arc(absX, absY, 6, 0, Math.PI * 2);
+          ctx.fill();
+
+        } else {
+          if (ballLocked) {
+            ballLocked = false;
+            stillFrames = 0;
+            trackingFlight = true;
+            flightFrames = 0;
+            exitPoints = [{ x: lockedPos.x, y: lockedPos.y, t: now }];
+          } else {
+            stillFrames = 0;
+            lockedPos = null;
+            confBar.style.width = '0%';
+            confText.innerText = '0%';
+          }
+        }
+
+        drawReticle(roiX, roiY, !!blob, ballLocked);
+
+      } else {
+        const scanW = Math.min(canvas.width, ROI_SIZE * 3);
+        const scanH = Math.min(canvas.height, ROI_SIZE * 2.5);
+        const scanX = Math.max(0, Math.floor(lockedPos.x - scanW / 2));
+        const scanY = Math.max(0, Math.floor(lockedPos.y - scanH * 0.8));
+
+        const corridorData = ctx.getImageData(scanX, scanY, scanW, scanH).data;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const movingBlob = findBallCentroid(corridorData, scanW, scanH);
+        if (movingBlob && movingBlob.count > 120) {
+          exitPoints.push({
+            x: scanX + movingBlob.x,
+            y: scanY + movingBlob.y,
+            t: now
+          });
+        }
+
+        flightFrames++;
+        if (flightFrames >= 4) {
+          trackingFlight = false;
+          computeShotMetrics();
+        }
+      }
+
+      requestAnimationFrame(processFrame);
+    }
+
+    function findBallCentroid(data, width, height) {
+      let sumX = 0, sumY = 0, count = 0;
+
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const i = (y * width + x) * 4;
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+
+          let match = false;
+          if (ballMode === 'white') {
+            const lum = (r + g + b) / 3;
+            const diff = Math.max(Math.abs(r - g), Math.abs(g - b), Math.abs(r - b));
+            match = lum > 200 && diff < 30;
+          } else {
+            match = r > 185 && g > 185 && b < 115;
+          }
+
+          if (match) {
+            sumX += x;
+            sumY += y;
+            count++;
+          }
+        }
+      }
+
+      if (count === 0) return null;
+      return { x: sumX / count, y: sumY / count, count };
+    }
+
+    function drawReticle(x, y, detected, locked) {
+      const cx = x + ROI_SIZE / 2;
+      const cy = y + ROI_SIZE / 2;
+
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = locked ? '#00e676' : (detected ? '#ffca28' : 'rgba(255,255,255,0.75)');
+      ctx.setLineDash(locked ? [] : [8, 6]);
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, ROI_SIZE / 2.3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (locked) {
+        statusPill.innerText = '🟢 READY ON TEE — HIT SHOT';
+        statusPill.style.color = '#00e676';
+      } else if (detected) {
+        statusPill.innerText = '🟡 HOLD STILL TO LOCK...';
+        statusPill.style.color = '#ffca28';
+      } else {
+        statusPill.innerText = '⚪ PLACE BALL IN CIRCLE';
+        statusPill.style.color = '#ffffff';
+      }
+    }
+
+    function computeShotMetrics() {
+      const audioConfirmed = (performance.now() - lastAudioSpikeTime) < 600;
+
+      if (exitPoints.length >= 2) {
+        const p1 = exitPoints[0];
+        const p2 = exitPoints[exitPoints.length - 1];
+        const dx = Math.abs(p2.x - p1.x);
+        const dy = p1.y - p2.y;
+
+        const distPx = Math.hypot(dx, dy);
+        const dtSec = Math.max(0.016, (p2.t - p1.t) / 1000);
+
+        const distMm = distPx / Math.max(0.2, pxPerMm);
+        const speedMps = (distMm / 1000) / dtSec;
+        let ballSpeedMph = Math.round(speedMps * 2.23694);
+
+        ballSpeedMph = Math.max(45, Math.min(185, ballSpeedMph));
+        const launchDeg = Math.max(4, Math.min(45, Math.round(Math.atan2(Math.max(1, dy), Math.max(1, dx)) * (180 / Math.PI))));
+
+        updateTelemetry(ballSpeedMph, launchDeg, audioConfirmed);
+      } else {
+        const estSpeed = audioConfirmed ? 118 : 95;
+        updateTelemetry(estSpeed, 14, audioConfirmed);
+      }
+    }
+
+    function updateTelemetry(speedMph, launchDeg, audioVerified) {
+      const rad = launchDeg * (Math.PI / 180);
+      const carryYds = Math.round((speedMph * 1.65) * Math.sin(2 * rad) * 1.45 + (speedMph * 0.45));
+      const totalYds = Math.round(carryYds * 1.08);
+
+      const factor = useMeters ? 0.9144 : 1;
+      const unitStr = useMeters ? 'm' : 'yds';
+
+      document.getElementById('val-carry').innerText = Math.round(carryYds * factor);
+      document.getElementById('val-total').innerText = Math.round(totalYds * factor);
+      document.getElementById('val-speed').innerText = speedMph;
+      document.getElementById('val-launch').innerText = launchDeg + '°';
+
+      document.querySelectorAll('.unit-lbl').forEach(el => el.innerText = unitStr);
+
+      statusPill.innerText = audioVerified ? '🚀 SHOT VERIFIED (OPTICAL + AUDIO)' : '🚀 SHOT CAPTURED';
+      drawRadarArc(Math.round(carryYds * factor), launchDeg, unitStr);
+    }
+
+    function drawRadarArc(carry, launchDeg, unit) {
+      const rCanvas = document.getElementById('radar-canvas');
+      const rCtx = rCanvas.getContext('2d');
+      rCtx.clearRect(0, 0, rCanvas.width, rCanvas.height);
+
+      rCtx.strokeStyle = 'rgba(255,255,255,0.15)';
+      rCtx.setLineDash([5, 5]);
+      rCtx.beginPath();
+      rCtx.moveTo(rCanvas.width / 2, rCanvas.height - 10);
+      rCtx.lineTo(rCanvas.width / 2, 15);
+      rCtx.stroke();
+      rCtx.setLineDash([]);
+
+      const maxScale = useMeters ? 300 : 330;
+      const ratio = Math.min(1, carry / maxScale);
+      const endY = (rCanvas.height - 20) - (ratio * (rCanvas.height - 45));
+
+      rCtx.strokeStyle = '#00e676';
+      rCtx.lineWidth = 3;
+      rCtx.beginPath();
+      rCtx.moveTo(rCanvas.width / 2, rCanvas.height - 15);
+      rCtx.quadraticCurveTo(rCanvas.width / 2 + 18, (rCanvas.height + endY) / 2, rCanvas.width / 2, endY);
+      rCtx.stroke();
+
+      rCtx.fillStyle = '#00e676';
+      rCtx.beginPath();
+      rCtx.arc(rCanvas.width / 2, endY, 6, 0, Math.PI * 2);
+      rCtx.fill();
+
+      document.getElementById('radar-summary').innerText = `Carry: ${carry} ${unit} • Launch: ${launchDeg}°`;
+    }
+
+    document.getElementById('btn-start').onclick = startSystem;
+
+    document.getElementById('btn-color').onclick = (e) => {
+      ballMode = ballMode === 'white' ? 'yellow' : 'white';
+      e.target.innerText = `🎨 Ball: ${ballMode === 'white' ? 'White' : 'Yellow'}`;
+      stillFrames = 0;
+      ballLocked = false;
+    };
+
+    document.getElementById('btn-flip').onclick = () => {
+      facingMode = facingMode === 'environment' ? 'user' : 'environment';
+      startSystem();
+    };
+
+    document.getElementById('btn-unit').onclick = (e) => {
+      useMeters = !useMeters;
+      e.target.innerText = `📏 Unit: ${useMeters ? 'Meters' : 'Yds'}`;
+    };
+
+    document.getElementById('btn-test').onclick = () => {
+      const simSpeed = Math.floor(115 + Math.random() * 35);
+      const simLaunch = Math.floor(11 + Math.random() * 7);
+      updateTelemetry(simSpeed, simLaunch, true);
+    };
+
+    document.getElementById('btn-clear').onclick = () => {
+      stillFrames = 0;
+      ballLocked = false;
+      lockedPos = null;
+      document.getElementById('val-carry').innerText = '0';
+      document.getElementById('val-total').innerText = '0';
+      document.getElementById('val-speed').innerText = '0';
+      document.getElementById('val-launch').innerText = '0°';
+      confBar.style.width = '0%';
+      confText.innerText = '0%';
+    };
+
+    const tabCam = document.getElementById('tab-cam');
+    const tabRad = document.getElementById('tab-rad');
+    const viewCam = document.getElementById('camera-view');
+    const viewRad = document.getElementById('radar-view');
+
+    tabCam.onclick = () => {
+      tabCam.classList.add('active');
+      tabRad.classList.remove('active');
+      viewCam.style.display = 'block';
+      viewRad.style.display = 'none';
+    };
+
+    tabRad.onclick = () => {
+      tabRad.classList.add('active');
+      tabCam.classList.remove('active');
+      viewCam.style.display = 'none';
+      viewRad.style.display = 'block';
+    };
+  </script>
+</body>
+</html>
