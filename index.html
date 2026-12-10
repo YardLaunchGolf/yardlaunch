@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YardLaunch Golf Radar — Optical + Acoustic Launch Monitor</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: #111827;
+      --panel-2: #0d1322;
+      --border: #1f2937;
+      --accent: #22c55e;
+      --accent-2: #38bdf8;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 18px; background: var(--panel); border-bottom: 1px solid var(--border);
+    }
+    .title { font-size: 1.15rem; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+    .pills { display: flex; gap: 8px; align-items: center; }
+    .pill {
+      background: #1e293b; border: 1px solid #334155; padding: 5px 10px;
+      border-radius: 999px; font-size: 0.78rem; font-weight: 700; color: var(--accent-2);
+    }
+
+    .grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 14px;
+      padding: 14px; max-width: 1440px; width: 100%; margin: 0 auto; flex: 1;
+    }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .card-top {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.82rem; font-weight: 700;
+    }
+    .status-pill {
+      padding: 3px 9px; border-radius: 6px; font-size: 0.75rem; font-weight: 800;
+      background: rgba(34, 197, 94, 0.15); color: var(--accent); border: 1px solid rgba(34, 197, 94, 0.4);
+    }
+
+    .canvas-box {
+      position: relative; width: 100%; aspect-ratio: 16 / 10; background: #020617;
+      border-radius: 10px; overflow: hidden; border: 1px solid var(--border);
+    }
+    video, canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+    .hud-overlay {
+      position: absolute; top: 10px; left: 10px; right: 10px;
+      display: flex; justify-content: space-between; pointer-events: none;
+      font-size: 0.78rem; font-weight: 700; text-shadow: 0 1px 4px #000;
+    }
+    .hud-tag { background: rgba(2, 6, 23, 0.72); padding: 4px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.12); }
+
+    .metrics {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+    }
+    .metric {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 6px; text-align: center;
+    }
+    .metric-label { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .metric-value { font-size: 1.25rem; font-weight: 800; margin-top: 3px; color: #fff; }
+
+    .shutter-panel {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .shutter-header {
+      display: flex; justify-content: space-between; font-size: 0.72rem; font-weight: 800; color: var(--warn);
+    }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      background: #1e293b; color: #cbd5e1; border: 1px solid #334155;
+      padding: 5px 9px; border-radius: 6px; font-size: 0.74rem; font-weight: 700; cursor: pointer;
+    }
+    .chip.active { background: var(--accent); color: #052e16; border-color: var(--accent); }
+
+    .meters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 0.74rem; color: var(--muted); }
+    .bar-wrap { background: #020617; height: 6px; border-radius: 4px; margin-top: 4px; overflow: hidden; }
+    .bar { height: 100%; width: 0%; background: var(--accent); transition: width 0.04s linear; }
+
+    .note { font-size: 0.76rem; color: var(--muted); line-height: 1.35; }
+
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+      padding: 12px; background: var(--panel); border-top: 1px solid var(--border);
+    }
+    .btn {
+      background: #1e293b; color: #fff; border: 1px solid #334155;
+      padding: 9px 14px; border-radius: 10px; font-size: 0.85rem; font-weight: 700; cursor: pointer;
+    }
+    .btn:hover { background: #334155; }
+    .btn.primary { background: var(--accent); color: #052e16; border-color: var(--accent); }
+    .btn.armed { background: var(--warn); color: #1c1917; border-color: var(--warn); }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="title">⛳ Yard Launch</div>
+    <div class="pills">
+      <span class="pill" id="fpsPill">0 FPS</span>
+      <span class="pill" id="unitPill">YARDS</span>
+      <span class="pill" id="calPill">CAL: 42.67mm</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- LEFT: STADIUM FAIRWAY RADAR -->
+    <div class="card">
+      <div class="card-top">
+        <span>Vivid Stadium Fairway Radar</span>
+        <span class="status-pill" id="radarStatus">READY ON TEE</span>
+      </div>
+
+      <div class="canvas-box">
+        <canvas id="radarCanvas" width="640" height="400"></canvas>
+        <div class="hud-overlay">
+          <div class="hud-tag" id="hudCarry">CARRY: 0 yds</div>
+          <div class="hud-tag" id="hudApex">APEX: 0 ft</div>
+        </div>
+      </div>
+
+      <div class="metrics">
+        <div class="metric">
+          <div class="metric-label">Carry</div>
+          <div class="metric-value" id="valCarry">0</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Total</div>
+          <div class="metric-value" id="valTotal">0</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Ball Speed</div>
+          <div class="metric-value" id="valSpeed">0</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Launch</div>
+          <div class="metric-value" id="valLaunch">0°</div>
+        </div>
+      </div>
+
+      <div class="meters">
+        <div>
+          <div style="display:flex;justify-content:space-between;">
+            <span>Ball Lock Confidence</span><span id="lockPctText">0%</span>
+          </div>
+          <div class="bar-wrap"><div class="bar" id="lockBar"></div></div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;">
+            <span>Impact Sound (2–8kHz, above noise)</span><span id="audioValText">0</span>
+          </div>
+          <div class="bar-wrap"><div class="bar" id="audioBar"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: BALL-LOCK OPTICAL + ACOUSTIC TRACKER -->
+    <div class="card">
+      <div class="card-top">
+        <span>Ball-Lock Optical Tracker</span>
+        <span class="status-pill" id="trackerStatus" style="color:#94a3b8;border-color:#334155;background:#1e293b;">STANDBY</span>
+      </div>
+
+      <div class="canvas-box" style="aspect-ratio:16/9">
+        <video id="videoFeed" playsinline muted></video>
+        <canvas id="trackerCanvas" width="640" height="400"></canvas>
+        <div class="hud-overlay">
+          <div class="hud-tag" id="hudCamInfo">FPS: -- | SHUTTER: 1/2000s</div>
+          <div class="hud-tag" id="hudLockInfo">NO BALL LOCK</div>
+        </div>
+      </div>
+
+      <div class="shutter-panel">
+        <div class="shutter-header">
+          <span>⚡ SHUTTER SPEED (ANTI-BLUR) &amp; ISO</span>
+          <span id="cameraModeTag">SIDE-ON VIEW</span>
+        </div>
+        <div class="btn-row" id="isoGroup">
+          <button class="chip active" data-iso="auto">ISO: Auto</button>
+          <button class="chip" data-iso="800">ISO: 800</button>
+          <button class="chip" data-iso="1600">ISO: 1600</button>
+          <button class="chip" data-iso="3200">ISO: 3200</button>
+        </div>
+        <div class="btn-row" id="shutterGroup">
+          <button class="chip" data-shutter="auto">AUTO</button>
+          <button class="chip" data-shutter="500">1/500</button>
+          <button class="chip" data-shutter="1000">1/1000</button>
+          <button class="chip active" data-shutter="2000">1/2000</button>
+          <button class="chip" data-shutter="4000">1/4000</button>
+        </div>
+      </div>
+
+      <p class="note">
+        Aim the camera so the <strong>fabric the ball is hit into</strong> fills the background, tap <strong>Calibrate Fabric</strong> (ball out of view), then place <strong>any-colour</strong> ball anywhere in view. Auto-calibrates scale from the ball's <strong>42.67 mm</strong> diameter, tracks launch velocity vector across the exit corridor, and verifies club strike via high-frequency audio spike.
+      </p>
+      <p class="note" id="setupInfo"></p>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <button class="btn primary" id="startBtn">📷 Start Camera</button>
+    <button class="btn" id="armBtn">🎯 Arm Tracker</button>
+    <button class="btn" id="testBtn">⚡ Test Shot</button>
+    <button class="btn" id="flipBtn">🔄 Flip Cam</button>
+    <button class="btn" id="viewBtn">📐 Side / Rear</button>
+    <button class="btn" id="unitBtn">📏 Yds / M</button>
+    <button class="btn" id="calBtn">🧵 Calibrate Fabric</button>
+    <button class="btn" id="slowBtn">🐢 Slow-Mo: Off</button>
+    <button class="btn" id="sensBtn">🎚 Mic: Med</button>
+    <button class="btn" id="clearBtn">🗑 Clear</button>
+  </div>
+
+  <script>
+    // =========================================================
+    // 1. STATE & CONFIGURATION
+    // =========================================================
+    const BALL_DIAMETER_MM = 42.67;
+    let useYards = true;
+    let facingMode = "environment";
+    let viewAngle = "SIDE";
+    let isArmed = false;
+    let cameraActive = false;
+    let currentStream = null;
+    let selectedShutter = "2000";
+    let selectedIso = "auto";
+
+    let ballLocked = false;
+    let lockFrames = 0;
+    let lockedCentroid = null;
+    let pixelsPerMm = 0.45;
+    let exitFrameHistory = [];
+    let shotCooldown = false;
+
+    let audioCtx = null;
+    let analyser = null;
+    let freqData = null;
+    let lastImpactAudioTime = 0;
+    let lastAudioPeak = 0;
+
+    let frameCount = 0;
+    let lastFpsTime = performance.now();
+    let measuredFps = 60;
+
+    let flightAnim = null;
+    let flightTrail = [];
+    let lastShotMetrics = { carryYds: 0, totalYds: 0, apexFt: 0, speedMph: 0, launchDeg: 0, offlineYds: 0 };
+
+    const video = document.getElementById("videoFeed");
+    const trackerCanvas = document.getElementById("trackerCanvas");
+    const tCtx = trackerCanvas.getContext("2d", { willReadFrequently: true });
+    const radarCanvas = document.getElementById("radarCanvas");
+    const rCtx = radarCanvas.getContext("2d");
+
+    // =========================================================
+    // 2. CAMERA + HARDWARE SHUTTER/ISO + MICROPHONE SETUP
+    // =========================================================
+    async function startCamera() {
+      try {
+        if (currentStream) {
+          currentStream.getTracks().forEach(t => t.stop());
+        }
+
+        if (!cameraList.length) await probeCameras();
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: buildVideoConstraints(),
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
+          }
+        });
+
+        currentStream = stream;
+        video.srcObject = stream;
+        await video.play();
+        trackerCanvas.height = Math.round(trackerCanvas.width * video.videoHeight / video.videoWidth) || 360;
+
+        await applyHardwareCameraControls();
+        camFps = Math.round(currentStream.getVideoTracks()[0].getSettings().frameRate || 0);
+        updateCamButtons();
+        document.getElementById("setupInfo").textContent = camFps && fpsTarget > camFps + 5
+          ? `This camera/browser delivers ${camFps} fps (asked for ${fpsTarget}). Try another camera, or Chrome on Android for 120-240 fps.`
+          : (cameraList.length ? "Best camera auto-selected. Tap Calibrate Mat next." : "");
+
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === "suspended") await audioCtx.resume();
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 1024;
+        analyser.smoothingTimeConstant = 0;
+        analyser.minDecibels = -110;
+        analyser.maxDecibels = -10;
+        const micSource = audioCtx.createMediaStreamSource(stream);
+        micSource.connect(analyser);
+        floatFreq = new Float32Array(analyser.frequencyBinCount);
+        audioFloorDb = null; audioWarm = 0; bandHist = []; audioEvents = [];
+        clearInterval(audioTimer);
+        audioTimer = setInterval(audioTick, 5);
+
+        cameraActive = true;
+        document.getElementById("startBtn").textContent = "✅ Camera Live";
+        if (!isArmed) toggleArm(true);
+        startFrameLoop();
+      } catch (err) {
+        console.error(err);
+        alert("Camera & Microphone access is required for Optical + Acoustic shot tracking.");
+      }
+    }
+
+    let cameraList = [], camIndex = -1, fpsTarget = 60, camFps = 0;
+
+    async function probeCameras() {
+      try { (await navigator.mediaDevices.getUserMedia({ video: true, audio: true })).getTracks().forEach(t => t.stop()); } catch (e) {}
+      const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+      const out = [];
+      for (const d of devs) {
+        try {
+          const s = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: d.deviceId }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 240 } } });
+          const t = s.getVideoTracks()[0], c = t.getCapabilities ? t.getCapabilities() : {}, st = t.getSettings();
+          const label = d.label || "Camera";
+          const back = /back|rear|environment/i.test(label) || (c.facingMode || []).includes("environment");
+          const maxFps = Math.round((c.frameRate && c.frameRate.max) || st.frameRate || 30);
+          const score = (back ? 1000 : 0) + maxFps - (/ultra/i.test(label) ? 300 : 0) - (/tele/i.test(label) ? 150 : 0) - (/front|user/i.test(label) ? 500 : 0);
+          out.push({ id: d.deviceId, label, maxFps, score });
+          s.getTracks().forEach(x => x.stop());
+        } catch (e) {}
+      }
+      cameraList = out.sort((a, b) => b.score - a.score);
+      if (camIndex < 0 && cameraList.length) camIndex = 0;
+    }
+
+    function buildVideoConstraints() {
+      const v = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: fpsTarget } };
+      if (camIndex >= 0 && cameraList[camIndex]) v.deviceId = { exact: cameraList[camIndex].id };
+      else v.facingMode = facingMode;
+      return v;
+    }
+
+    function updateCamButtons() {
+      const c = cameraList[camIndex];
+      document.getElementById("flipBtn").textContent = c ? `🔄 ${c.label.replace(/camera/i, "").trim().slice(0, 18) || "Cam"} (${c.maxFps}fps)` : "🔄 Flip Cam";
+      document.getElementById("slowBtn").textContent = `🐢 Slow-Mo: ${fpsTarget >= 120 ? fpsTarget + " fps" : "Off"}`;
+    }
+
+    async function applyHardwareCameraControls() {
+      if (!currentStream) return;
+      const track = currentStream.getVideoTracks()[0];
+      if (!track || !track.getCapabilities) return;
+
+      const caps = track.getCapabilities();
+      const advanced = {};
+
+      if (caps.exposureMode && caps.exposureTime && selectedShutter !== "auto") {
+        advanced.exposureMode = "manual";
+        const targetTime = (1 / Number(selectedShutter)) * 10000;
+        advanced.exposureTime = Math.max(caps.exposureTime.min, Math.min(caps.exposureTime.max, targetTime));
+      } else if (caps.exposureMode) {
+        advanced.exposureMode = "continuous";
+      }
+
+      if (caps.iso && selectedIso !== "auto") {
+        advanced.iso = Math.max(caps.iso.min, Math.min(caps.iso.max, Number(selectedIso)));
+      }
+
+      try {
+        await track.applyConstraints({ advanced: [advanced] });
+      } catch (e) {}
+      updateCameraHud();
+    }
+
+    function updateCameraHud() {
+      const shutterText = selectedShutter === "auto" ? "AUTO" : `1/${selectedShutter}s`;
+      document.getElementById("hudCamInfo").textContent = `FPS: ${measuredFps}${camFps ? "/" + camFps : ""} | SHUTTER: ${shutterText}`;
+    }
+
+    // =========================================================
+    // 3. ACOUSTIC IMPACT DETECTOR (sharp onset in 2-8 kHz vs adaptive noise floor)
+    // =========================================================
+    let floatFreq = null, audioTimer = null, audioFloorDb = null, audioWarm = 0;
+    let bandHist = [], audioEvents = [], sensitivityDb = 14;
+
+    function audioTick() {
+      if (!analyser || !floatFreq) return;
+      analyser.getFloatFrequencyData(floatFreq);
+      const binHz = audioCtx.sampleRate / analyser.fftSize;
+      const lo = Math.floor(2000 / binHz);
+      const hi = Math.min(floatFreq.length - 1, Math.ceil(8000 / binHz));
+      let p = 0;
+      for (let i = lo; i <= hi; i++) p += Math.pow(10, floatFreq[i] / 10);
+      const bandDb = 10 * Math.log10(p / (hi - lo + 1) + 1e-12);
+      const now = performance.now();
+
+      if (audioFloorDb === null) audioFloorDb = bandDb;
+      const spike = bandDb - audioFloorDb;
+      const onset = bandHist.length ? bandDb - Math.min(...bandHist) : 0;
+      const last = audioEvents.length ? audioEvents[audioEvents.length - 1] : -1e9;
+
+      // Impact = loud AND sudden (clap/club-ball crack), not talking or wind
+      if (audioWarm > 40 && spike > sensitivityDb && onset > 8 && now - last > 400) {
+        audioEvents.push(now);
+        if (audioEvents.length > 8) audioEvents.shift();
+      }
+      audioWarm++;
+      if (audioWarm <= 40) audioFloorDb += (bandDb - audioFloorDb) * 0.2;
+      else if (spike < 6) audioFloorDb += (bandDb - audioFloorDb) * 0.02;
+      bandHist.push(bandDb);
+      if (bandHist.length > 4) bandHist.shift();
+
+      if (audioWarm % 6 === 0) {
+        const s = Math.max(0, Math.round(spike));
+        lastAudioPeak = s;
+        document.getElementById("audioValText").textContent = `${s} dB`;
+        document.getElementById("audioBar").style.width = `${Math.min(100, (s / 30) * 100)}%`;
+      }
+    }
+
+    // =========================================================
+    // 4. BALL BLOB FINDER (connected components, round + size checks)
+    // =========================================================
+    let bgData = null, bgVar = null, calAcc2 = null, bgThr2 = 1600, ballColor = null, calPhase = "none", calAcc = null, calN = 0;
+    let colSamples = [], ballTrail = [];
+
+    function findBlobs(x0, y0, x1, y1) {
+      x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0));
+      x1 = Math.min(trackerCanvas.width, Math.ceil(x1)); y1 = Math.min(trackerCanvas.height, Math.ceil(y1));
+      const w = x1 - x0, h = y1 - y0, W = trackerCanvas.width;
+      if (w < 6 || h < 6) return [];
+      const d = tCtx.getImageData(x0, y0, w, h).data;
+      const mask = new Uint8Array(w * h);
+      for (let j = 0, i = 0; j < mask.length; i += 4, j++) {
+        const r = d[i], g = d[i + 1], b = d[i + 2];
+        if (bgData) {   // ANY colour: whatever differs from the calibrated mat/background
+          const k = ((y0 + ((j / w) | 0)) * W + x0 + (j % w)) * 4;
+          const dr = r - bgData[k], dg = g - bgData[k + 1], db = b - bgData[k + 2];
+          mask[j] = dr * dr + dg * dg + db * db > bgThr2 + 16 * (bgVar ? bgVar[k >> 2] : 0) ? 1 : 0;
+        } else {        // uncalibrated fallback: white ball
+          const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+          mask[j] = ((r + g + b) / 3 > 190 && mx - mn < 40) ? 1 : 0;
+        }
+      }
+      const blobs = [], stack = [];
+      for (let s = 0; s < mask.length; s++) {
+        if (mask[s] !== 1) continue;
+        let n = 0, sx = 0, sy = 0, cr = 0, cg = 0, cb = 0, minX = w, maxX = 0, minY = h, maxY = 0;
+        stack.push(s); mask[s] = 2;
+        while (stack.length) {
+          const k = stack.pop(), x = k % w, y = (k / w) | 0;
+          n++; sx += x; sy += y; cr += d[k * 4]; cg += d[k * 4 + 1]; cb += d[k * 4 + 2];
+          if (x < minX) minX = x; if (x > maxX) maxX = x;
+          if (y < minY) minY = y; if (y > maxY) maxY = y;
+          if (x > 0 && mask[k - 1] === 1) { mask[k - 1] = 2; stack.push(k - 1); }
+          if (x < w - 1 && mask[k + 1] === 1) { mask[k + 1] = 2; stack.push(k + 1); }
+          if (y > 0 && mask[k - w] === 1) { mask[k - w] = 2; stack.push(k - w); }
+          if (y < h - 1 && mask[k + w] === 1) { mask[k + w] = 2; stack.push(k + w); }
+        }
+        if (n < 10) continue;
+        const bw = maxX - minX + 1, bh = maxY - minY + 1;
+        blobs.push({ x: x0 + sx / n + 0.5, y: y0 + sy / n + 0.5, w: bw, h: bh, area: n, diam: (bw + bh) / 2,
+                     fill: n / (bw * bh), cr: cr / n, cg: cg / n, cb: cb / n });
+      }
+      return blobs;
+    }
+
+    const colorOK = b => !ballColor || Math.hypot(b.cr - ballColor.r, b.cg - ballColor.g, b.cb - ballColor.b) < 110;
+
+    // Mat/fabric calibration: average N empty-mat frames, measure sensor noise, set the difference threshold
+    function startCalibration() {
+      if (!cameraActive) return alert("Start the camera first.");
+      resetBallLock(); calPhase = "wait"; ballColor = null; ballTrail = [];
+      let c = 3;
+      const tick = () => {
+        if (calPhase !== "wait") return;
+        if (c > 0) {
+          document.getElementById("trackerStatus").textContent = `REMOVE BALL • SCANNING FABRIC IN ${c}`;
+          document.getElementById("trackerStatus").style.color = "#f59e0b";
+          c--; setTimeout(tick, 1000);
+        } else { calAcc = null; calN = 0; calPhase = "bg"; }
+      };
+      tick();
+    }
+
+    function calStep(w, h) {
+      const d = tCtx.getImageData(0, 0, w, h).data;
+      if (!calAcc) { calAcc = new Float32Array(d.length); calAcc2 = new Float32Array(d.length); calN = 0; }
+      for (let i = 0; i < d.length; i++) { calAcc[i] += d[i]; calAcc2[i] += d[i] * d[i]; }
+      calN++;
+      document.getElementById("trackerStatus").textContent = `SCANNING FABRIC ${calN}/24`;
+      if (calN < 24) return;
+      bgData = new Uint8ClampedArray(d.length);
+      for (let i = 0; i < d.length; i++) bgData[i] = calAcc[i] / calN;
+      let s = 0, c = 0;
+      for (let i = 0; i < d.length; i += 32) { s += Math.abs(d[i] - bgData[i]); c++; }
+      const T = Math.min(80, Math.max(30, (s / c) * 6 + 26));
+      bgThr2 = T * T;
+      // Per-pixel noise map: mesh holes, weave and swaying fabric get a higher threshold than flat areas
+      bgVar = new Float32Array(w * h);
+      for (let p = 0; p < w * h; p++) {
+        let v = 0;
+        for (let c = 0; c < 3; c++) { const i = p * 4 + c, m = calAcc[i] / calN; v += Math.max(0, calAcc2[i] / calN - m * m); }
+        bgVar[p] = v;
+      }
+      calAcc = null; calAcc2 = null; calPhase = "ball";
+      document.getElementById("calPill").textContent = `FABRIC OK • T${Math.round(T)}`;
+      document.getElementById("trackerStatus").textContent = "FABRIC SAVED • PLACE BALL DOWN";
+    }
+
+    const isRound = b => b.w / b.h > 0.7 && b.w / b.h < 1.4 && b.fill > 0.55 && b.diam >= 6 && b.diam <= 70;
+    const median = a => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+
+    // =========================================================
+    // 5. FRAME LOOP: LOCK ON TEE -> DETECT DEPARTURE -> CONFIRM WITH IMPACT SOUND
+    // =========================================================
+    const LOCK_FRAMES = 15;
+    let tracking = false, trackPts = [], departNow = 0, ballDiamPx = 0, diamSamples = [], loopId = 0;
+
+    function startFrameLoop() {
+      const id = ++loopId;
+      const schedule = () => {
+        if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(step);
+        else requestAnimationFrame(t => step(t, null));
+      };
+      const step = (now, meta) => {
+        if (id !== loopId || !cameraActive) return;
+        processFrame(now, meta);
+        schedule();
+      };
+      schedule();
+    }
+
+    function processFrame(now, meta) {
+      const tCap = meta && meta.captureTime ? meta.captureTime
+                 : (meta && meta.mediaTime != null ? meta.mediaTime * 1000 : now);
+      frameCount++;
+      if (now - lastFpsTime >= 500) {
+        measuredFps = Math.round((frameCount * 1000) / (now - lastFpsTime));
+        document.getElementById("fpsPill").textContent = `${measuredFps} FPS`;
+        updateCameraHud(); frameCount = 0; lastFpsTime = now;
+      }
+      const w = trackerCanvas.width, h = trackerCanvas.height;
+      tCtx.drawImage(video, 0, 0, w, h);
+      let live = null;   // ball currently being followed (any position)
+
+      if (calPhase === "bg") calStep(w, h);
+      else if (calPhase !== "wait" && isArmed && !shotCooldown) {
+        if (!ballLocked) {
+          const cands = findBlobs(0, 0, w, h).filter(b => isRound(b) && colorOK(b));
+          const ref = lockedCentroid;
+          const b = ref ? cands.sort((p, q) => Math.hypot(p.x - ref.x, p.y - ref.y) - Math.hypot(q.x - ref.x, q.y - ref.y))[0]
+                        : cands.sort((p, q) => q.area - p.area)[0];
+          live = b || null;
+          if (b && lockedCentroid && Math.hypot(b.x - lockedCentroid.x, b.y - lockedCentroid.y) < 1.5) {
+            lockFrames++; diamSamples.push(b.diam); colSamples.push([b.cr, b.cg, b.cb]);
+          } else {
+            lockFrames = b ? 1 : 0; diamSamples = b ? [b.diam] : []; colSamples = b ? [[b.cr, b.cg, b.cb]] : [];
+            lockedCentroid = b ? { x: b.x, y: b.y } : null;
+          }
+          if (lockFrames >= LOCK_FRAMES) {
+            ballLocked = true;
+            ballDiamPx = median(diamSamples);
+            if (bgData) ballColor = { r: median(colSamples.map(c => c[0])), g: median(colSamples.map(c => c[1])), b: median(colSamples.map(c => c[2])) };
+            if (calPhase === "ball") calPhase = "none";
+            pixelsPerMm = ballDiamPx / BALL_DIAMETER_MM;
+            const fovM = w / pixelsPerMm / 1000;
+            document.getElementById("setupInfo").textContent =
+              `View width ${fovM.toFixed(1)} m • a 65 m/s drive is visible for ~${(fovM * measuredFps / 65).toFixed(1)} frames at ${measuredFps} FPS (need 2+; move camera back if lower).`;
+            document.getElementById("hudLockInfo").textContent = "BALL LOCKED ✓";
+            document.getElementById("hudLockInfo").style.color = "#22c55e";
+            document.getElementById("trackerStatus").textContent = "LOCKED • WAITING FOR STRIKE";
+            document.getElementById("trackerStatus").style.color = "#22c55e";
+          } else if (b) {
+            document.getElementById("trackerStatus").textContent = "TRACKING BALL • HOLD STILL";
+            document.getElementById("trackerStatus").style.color = "#38bdf8";
+          }
+        } else if (!tracking) {
+          const r = Math.max(30, 2.5 * ballDiamPx), c = lockedCentroid;
+          const still = findBlobs(c.x - r, c.y - r, c.x + r, c.y + r).filter(b => isRound(b) && colorOK(b)).find(b =>
+            Math.hypot(b.x - c.x, b.y - c.y) < 4 && Math.abs(b.diam - ballDiamPx) / ballDiamPx < 0.3);
+          if (!still) {
+            tracking = true; trackPts = []; departNow = now;
+            document.getElementById("trackerStatus").textContent = "BALL LEFT TEE • VERIFYING";
+            document.getElementById("trackerStatus").style.color = "#f59e0b";
+          }
+        }
+        if (tracking) trackFlight(now, tCap);
+      }
+
+      const lockPct = Math.min(100, Math.round((lockFrames / LOCK_FRAMES) * 100));
+      document.getElementById("lockPctText").textContent = `${ballLocked ? 100 : lockPct}%`;
+      document.getElementById("lockBar").style.width = `${ballLocked ? 100 : lockPct}%`;
+
+      // ---- live overlay: box + trail follow the ball wherever it is ----
+      const f = ballLocked ? lockedCentroid : live;
+      if (f) {
+        ballTrail.push({ x: f.x, y: f.y }); if (ballTrail.length > 25) ballTrail.shift();
+        const rad = Math.max(10, (ballLocked ? ballDiamPx : live.diam) * 0.9);
+        tCtx.strokeStyle = ballLocked ? "#22c55e" : "#38bdf8"; tCtx.lineWidth = 2.5;
+        tCtx.strokeRect(f.x - rad, f.y - rad, rad * 2, rad * 2);
+        tCtx.fillStyle = tCtx.strokeStyle; tCtx.font = "bold 11px system-ui";
+        tCtx.fillText(ballLocked ? "LOCKED" : "TRACKING", f.x - rad, f.y - rad - 5);
+        tCtx.setLineDash([6, 6]); tCtx.strokeStyle = "rgba(56,189,248,0.35)"; tCtx.lineWidth = 1;
+        tCtx.beginPath(); tCtx.arc(f.x, f.y, 195, Math.PI, 2 * Math.PI); tCtx.stroke(); tCtx.setLineDash([]);
+      } else ballTrail = [];
+      if (ballTrail.length > 1) {
+        tCtx.strokeStyle = "rgba(56,189,248,0.8)"; tCtx.lineWidth = 2; tCtx.beginPath();
+        ballTrail.forEach((p, i) => i ? tCtx.lineTo(p.x, p.y) : tCtx.moveTo(p.x, p.y)); tCtx.stroke();
+      }
+      for (const p of trackPts) { tCtx.fillStyle = "#f59e0b"; tCtx.beginPath(); tCtx.arc(p.x, p.y, 4, 0, 7); tCtx.fill(); }
+    }
+
+    function trackFlight(now, tCap) {
+      const ballArea = Math.PI / 4 * ballDiamPx * ballDiamPx;
+      const cands = findBlobs(0, 0, trackerCanvas.width, trackerCanvas.height).filter(b =>
+        b.area > ballArea * 0.3 && b.area < ballArea * 3 && colorOK(b) && b.w < ballDiamPx * 4 && b.h < ballDiamPx * 4);
+      const tee = lockedCentroid;
+      let pick = null;
+
+      if (trackPts.length === 0) {
+        pick = cands.filter(b => Math.hypot(b.x - tee.x, b.y - tee.y) > ballDiamPx)
+                    .sort((a, b) => Math.hypot(a.x - tee.x, a.y - tee.y) - Math.hypot(b.x - tee.x, b.y - tee.y))[0];
+      } else if (trackPts.length === 1) {
+        const p1 = trackPts[0];
+        const dx = p1.x - tee.x, dy = p1.y - tee.y, dl = Math.hypot(dx, dy) || 1;
+        let best = 1e9;
+        for (const b of cands) {
+          const ex = b.x - p1.x, ey = b.y - p1.y, el = Math.hypot(ex, ey);
+          if (el < ballDiamPx || (ex * dx + ey * dy) / (el * dl) < 0.7) continue;
+          const dev = Math.abs(ex * dy - ey * dx) / dl;   // distance off the tee->ball ray
+          if (dev < best) { best = dev; pick = b; }
+        }
+      } else {
+        const a = trackPts[trackPts.length - 2], c = trackPts[trackPts.length - 1];
+        const f = (tCap - c.t) / ((c.t - a.t) || 1);
+        const px = c.x + (c.x - a.x) * f, py = c.y + (c.y - a.y) * f;
+        const tol = Math.max(3 * ballDiamPx, 0.5 * Math.hypot(c.x - a.x, c.y - a.y));
+        let best = tol;
+        for (const b of cands) {
+          const e = Math.hypot(b.x - px, b.y - py);
+          if (e < best) { best = e; pick = b; }
+        }
+      }
+
+      if (pick) trackPts.push({ x: pick.x, y: pick.y, t: tCap });
+
+      if (trackPts.length >= 5 || now - departNow > 300) {
+        tracking = false;
+        shotCooldown = true;
+        const pts = trackPts.slice(), dep = departNow;
+        // Mic latency differs from camera latency, so wait before judging the sound
+        setTimeout(() => finalizeShot(pts, dep), Math.max(0, dep + 350 - performance.now()));
+      }
+    }
+
+    function rejectShot(msg) {
+      document.getElementById("trackerStatus").textContent = msg;
+      document.getElementById("trackerStatus").style.color = "#f59e0b";
+      setTimeout(() => { shotCooldown = false; resetBallLock(); }, 1500);
+    }
+
+    function finalizeShot(pts, dep) {
+      // Gate: the ball must have left AND an impact crack must be heard around that moment
+      if (!audioEvents.some(t => Math.abs(t - dep) < 400)) return rejectShot("NO IMPACT SOUND • IGNORED");
+      if (pts.length < 2) return rejectShot("IMPACT HEARD • BALL NOT TRACKED");
+      audioEvents = [];
+      computeCalibratedLaunch(pts);
+    }
+
+    function resetBallLock() {
+      ballLocked = false;
+      lockFrames = 0;
+      lockedCentroid = null;
+      diamSamples = []; colSamples = []; ballTrail = [];
+      tracking = false;
+      trackPts = [];
+      document.getElementById("hudLockInfo").textContent = "NO BALL LOCK";
+      document.getElementById("hudLockInfo").style.color = "#f8fafc";
+      if (isArmed) {
+        document.getElementById("trackerStatus").textContent = "SCANNING TEE";
+        document.getElementById("trackerStatus").style.color = "#f59e0b";
+      }
+    }
+
+    // =========================================================
+    // 6. CALIBRATED VELOCITY (least-squares over all tracked frames)
+    // =========================================================
+    function slope(pts, key) {
+      const t0 = pts[0].t, n = pts.length;
+      let st = 0, sv = 0, stt = 0, stv = 0;
+      for (const p of pts) { const t = (p.t - t0) / 1000, v = p[key]; st += t; sv += v; stt += t * t; stv += t * v; }
+      return (n * stv - st * sv) / (n * stt - st * st);
+    }
+
+    function computeCalibratedLaunch(pts) {
+      if (viewAngle !== "SIDE") return rejectShot("USE SIDE VIEW FOR NUMBERS");
+      const vx = slope(pts, "x"), vyUp = -slope(pts, "y");
+      const speedMps = Math.hypot(vx, vyUp) / pixelsPerMm / 1000;
+      if (!isFinite(speedMps) || speedMps < 15 || speedMps > 100) {
+        return rejectShot(`BAD SPEED READING (${Math.round(speedMps * 2.237) || 0} mph)`);
+      }
+      const launchDeg = (Math.atan2(vyUp, Math.abs(vx)) * 180) / Math.PI;
+      if (launchDeg < 0 || launchDeg > 55) return rejectShot("BAD LAUNCH ANGLE");
+      // Side view cannot measure left/right direction, so offline stays 0 (no fake randomness)
+      launchBallWithPhysics(speedMps, launchDeg, 0);
+    }
+
+    function launchBallWithPhysics(speedMps, launchDeg, offlineDeg) {
+      shotCooldown = true;
+      document.getElementById("radarStatus").textContent = "BALL IN FLIGHT";
+      document.getElementById("trackerStatus").textContent = "IMPACT VERIFIED!";
+      document.getElementById("trackerStatus").style.color = "#ef4444";
+
+      const g = 9.81;
+      const rad = (launchDeg * Math.PI) / 180;
+      let vx = speedMps * Math.cos(rad);
+      let vy = speedMps * Math.sin(rad);
+      let x = 0, y = 0, maxH = 0;
+      const dt = 0.02;
+      const dragCoeff = 0.0046;
+      const liftAccel = 3.4;
+
+      while (y >= 0 && x < 420) {
+        const v = Math.hypot(vx, vy);
+        const ax = -dragCoeff * v * vx;
+        const ay = -g + liftAccel - (dragCoeff * v * vy);
+        vx += ax * dt;
+        vy += ay * dt;
+        x += vx * dt;
+        y += vy * dt;
+        if (y > maxH) maxH = y;
+      }
+
+      const carryYds = Math.round(x * 1.09361);
+      const rolloutFactor = launchDeg < 14 ? 1.11 : (launchDeg < 22 ? 1.06 : 1.02);
+      const totalYds = Math.round(carryYds * rolloutFactor);
+      const apexFt = Math.round(maxH * 3.28084);
+      const speedMph = Math.round(speedMps * 2.23694);
+      const offlineYds = Math.round(carryYds * Math.tan((offlineDeg * Math.PI) / 180));
+
+      lastShotMetrics = {
+        carryYds,
+        totalYds,
+        apexFt,
+        speedMph,
+        launchDeg: Math.round(launchDeg * 10) / 10,
+        offlineYds
+      };
+
+      updateTelemetryDisplay();
+
+      flightTrail = [];
+      flightAnim = {
+        progress: 0,
+        carryYds: Math.min(350, carryYds),
+        offlineYds
+      };
+
+      setTimeout(() => {
+        shotCooldown = false;
+        resetBallLock();
+        document.getElementById("radarStatus").textContent = "READY ON TEE";
+      }, 2800);
+    }
+
+    function updateTelemetryDisplay() {
+      const m = lastShotMetrics;
+      const carryDisp = useYards ? m.carryYds : Math.round(m.carryYds * 0.9144);
+      const totalDisp = useYards ? m.totalYds : Math.round(m.totalYds * 0.9144);
+      const speedDisp = useYards ? m.speedMph : Math.round(m.speedMph * 1.60934);
+      const unitLabel = useYards ? "yds" : "m";
+
+      document.getElementById("valCarry").textContent = carryDisp;
+      document.getElementById("valTotal").textContent = totalDisp;
+      document.getElementById("valSpeed").textContent = speedDisp;
+      document.getElementById("valLaunch").textContent = `${m.launchDeg}°`;
+
+      document.getElementById("hudCarry").textContent = `CARRY: ${carryDisp} ${unitLabel}`;
+      document.getElementById("hudApex").textContent = `APEX: ${m.apexFt} ft`;
+    }
+
+    // =========================================================
+    // 7. VIVID STADIUM FAIRWAY RADAR RENDERER
+    // =========================================================
+    function drawFairwayRadar() {
+      const w = radarCanvas.width;
+      const h = radarCanvas.height;
+      const ox = w / 2;
+      const oy = h - 22;
+      const maxRange = 350;
+      const scale = (h - 44) / maxRange;
+
+      rCtx.clearRect(0, 0, w, h);
+
+      const bg = rCtx.createLinearGradient(0, 0, 0, h);
+      bg.addColorStop(0, "#052e16");
+      bg.addColorStop(0.6, "#064e3b");
+      bg.addColorStop(1, "#022c22");
+      rCtx.fillStyle = bg;
+      rCtx.fillRect(0, 0, w, h);
+
+      rCtx.fillStyle = "rgba(34, 197, 94, 0.14)";
+      rCtx.beginPath();
+      rCtx.moveTo(ox, oy);
+      rCtx.lineTo(ox - 135, 22);
+      rCtx.lineTo(ox + 135, 22);
+      rCtx.closePath();
+      rCtx.fill();
+
+      rCtx.strokeStyle = "rgba(255, 255, 255, 0.18)";
+      rCtx.fillStyle = "rgba(226, 232, 240, 0.75)";
+      rCtx.font = "11px system-ui";
+      rCtx.lineWidth = 1;
+
+      for (let d = 50; d <= 350; d += 50) {
+        const r = d * scale;
+        rCtx.beginPath();
+        rCtx.arc(ox, oy, r, Math.PI, 2 * Math.PI);
+        rCtx.stroke();
+        const label = useYards ? `${d}y` : `${Math.round(d * 0.9144)}m`;
+        rCtx.fillText(label, ox + 6, oy - r + 11);
+      }
+
+      rCtx.beginPath();
+      rCtx.moveTo(ox, oy);
+      rCtx.lineTo(ox, 20);
+      rCtx.stroke();
+
+      if (flightAnim) {
+        flightAnim.progress += 0.025;
+        const t = Math.min(1, flightAnim.progress);
+        const ease = 1 - Math.pow(1 - t, 2.2);
+
+        const curYds = flightAnim.carryYds * ease;
+        const curOff = flightAnim.offlineYds * ease;
+        const bx = ox + (curOff * scale * 2.2);
+        const by = oy - (curYds * scale);
+
+        flightTrail.push({ x: bx, y: by });
+        if (t >= 1) flightAnim = null;
+      }
+
+      if (flightTrail.length > 1) {
+        rCtx.strokeStyle = "#38bdf8";
+        rCtx.lineWidth = 3.5;
+        rCtx.beginPath();
+        rCtx.moveTo(flightTrail[0].x, flightTrail[0].y);
+        for (const pt of flightTrail) rCtx.lineTo(pt.x, pt.y);
+        rCtx.stroke();
+
+        const last = flightTrail[flightTrail.length - 1];
+        rCtx.fillStyle = "#ffffff";
+        rCtx.beginPath();
+        rCtx.arc(last.x, last.y, 5, 0, Math.PI * 2);
+        rCtx.fill();
+      }
+
+      requestAnimationFrame(drawFairwayRadar);
+    }
+
+    // =========================================================
+    // 8. UI BUTTONS & CONTROLS
+    // =========================================================
+    function toggleArm(forceState) {
+      isArmed = typeof forceState === "boolean" ? forceState : !isArmed;
+      const armBtn = document.getElementById("armBtn");
+      if (isArmed) {
+        armBtn.classList.add("armed");
+        armBtn.textContent = "🎯 Tracker Armed";
+        document.getElementById("trackerStatus").textContent = "SCANNING TEE";
+        document.getElementById("trackerStatus").style.color = "#f59e0b";
+      } else {
+        armBtn.classList.remove("armed");
+        armBtn.textContent = "🎯 Arm Tracker";
+        resetBallLock();
+        document.getElementById("trackerStatus").textContent = "STANDBY";
+        document.getElementById("trackerStatus").style.color = "#94a3b8";
+      }
+    }
+
+    document.getElementById("startBtn").addEventListener("click", startCamera);
+    document.getElementById("armBtn").addEventListener("click", () => toggleArm());
+
+    document.getElementById("testBtn").addEventListener("click", () => {
+      if (!shotCooldown) {
+        const sampleSpeedMps = 62 + Math.random() * 14;
+        const sampleLaunch = 12 + Math.random() * 5;
+        const sampleOffline = (Math.random() * 12) - 6;
+        launchBallWithPhysics(sampleSpeedMps, sampleLaunch, sampleOffline);
+      }
+    });
+
+    document.getElementById("flipBtn").addEventListener("click", () => {
+      if (cameraList.length > 1) camIndex = (camIndex + 1) % cameraList.length;
+      else facingMode = facingMode === "environment" ? "user" : "environment";
+      if (cameraActive) startCamera();
+    });
+    document.getElementById("slowBtn").addEventListener("click", () => {
+      fpsTarget = fpsTarget === 60 ? 120 : (fpsTarget === 120 ? 240 : 60);
+      updateCamButtons();
+      if (cameraActive) startCamera();
+    });
+    document.getElementById("calBtn").addEventListener("click", startCalibration);
+
+    document.getElementById("viewBtn").addEventListener("click", () => {
+      viewAngle = viewAngle === "SIDE" ? "REAR" : "SIDE";
+      document.getElementById("cameraModeTag").textContent =
+        viewAngle === "SIDE" ? "SIDE-ON VIEW" : "BEHIND-BALL VIEW";
+      resetBallLock();
+    });
+
+    document.getElementById("unitBtn").addEventListener("click", () => {
+      useYards = !useYards;
+      document.getElementById("unitPill").textContent = useYards ? "YARDS" : "METERS";
+      updateTelemetryDisplay();
+    });
+
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      flightAnim = null;
+      flightTrail = [];
+      lastShotMetrics = { carryYds: 0, totalYds: 0, apexFt: 0, speedMph: 0, launchDeg: 0, offlineYds: 0 };
+      updateTelemetryDisplay();
+      resetBallLock();
+    });
+
+    document.querySelectorAll("#shutterGroup .chip").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#shutterGroup .chip").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        selectedShutter = btn.dataset.shutter;
+        applyHardwareCameraControls();
+      });
+    });
+
+    document.querySelectorAll("#isoGroup .chip").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#isoGroup .chip").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        selectedIso = btn.dataset.iso;
+        applyHardwareCameraControls();
+      });
+    });
+
+    document.getElementById("sensBtn").addEventListener("click", e => {
+      const modes = [["Low", 18], ["Med", 14], ["High", 10]];
+      const i = (modes.findIndex(m => m[1] === sensitivityDb) + 1) % modes.length;
+      sensitivityDb = modes[i][1];
+      e.target.textContent = `🎚 Mic: ${modes[i][0]}`;
+    });
+
+    requestAnimationFrame(drawFairwayRadar);
+  </script>
+</body>
+</html>
