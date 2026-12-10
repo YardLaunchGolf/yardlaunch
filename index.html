@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>YardLaunch — Golf Launch Monitor & Ball Flight Simulator</title>
+  <meta name="theme-color" content="#0b0f17" />
+  <meta name="description" content="Real-time golf launch monitor and 350m ball flight radar simulator." />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #131a26;
+      --border: #1e293b;
+      --accent: #10b981;
+      --accent-hover: #059669;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+    header {
+      background: var(--panel); border-bottom: 1px solid var(--border);
+      padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.2rem; color: var(--accent); }
+    .controls-top { display: flex; gap: 8px; flex-wrap: wrap; }
+    button, select {
+      background: #1e293b; color: var(--text); border: 1px solid #334155;
+      padding: 6px 12px; border-radius: 6px; font-size: 0.85rem; cursor: pointer;
+    }
+    button.active, button.primary { background: var(--accent); color: #052e16; font-weight: 700; border-color: var(--accent); }
+    main { flex: 1; display: grid; grid-template-columns: 1fr 340px; gap: 16px; padding: 16px; max-width: 1400px; width: 100%; margin: 0 auto; }
+    body.mobile-mode main { grid-template-columns: 1fr; max-width: 480px; }
+    .radar-card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px; position: relative;
+    }
+    canvas { width: 100%; max-width: 560px; height: auto; background: #070a10; border-radius: 8px; border: 1px solid #1e293b; cursor: crosshair; }
+    .sidebar { display: flex; flex-direction: column; gap: 12px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+    .card h3 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 10px; }
+    .metrics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .metric { background: #0b0f17; padding: 10px; border-radius: 8px; border: 1px solid #1e293b; }
+    .metric .label { font-size: 0.75rem; color: var(--muted); }
+    .metric .val { font-size: 1.35rem; font-weight: 800; color: var(--accent); margin-top: 2px; }
+    .slider-row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+    .slider-row label { display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--muted); }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .club-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+    .club-btn { padding: 6px 4px; font-size: 0.78rem; text-align: center; }
+    footer { text-align: center; padding: 12px; font-size: 0.8rem; color: var(--muted); border-top: 1px solid var(--border); }
+    footer a { color: var(--accent); text-decoration: none; }
+    @media (max-width: 850px) { main { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">⛳ YardLaunch</div>
+    <div class="controls-top">
+      <button id="unitDistBtn">Units: Meters</button>
+      <button id="unitSpeedBtn">Speed: KM/H</button>
+      <button id="modeBtn">Mode: Free Practice</button>
+      <button id="layoutBtn">View: Desktop</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="radar-card">
+      <canvas id="radarCanvas" width="560" height="620"></canvas>
+      <div style="margin-top: 10px; display: flex; gap: 10px; width: 100%; max-width: 560px;">
+        <button class="primary" id="launchBtn" style="flex: 1; padding: 12px; font-size: 1rem;">🚀 LAUNCH SHOT</button>
+        <button id="clearBtn">Clear</button>
+      </div>
+    </div>
+
+    <div class="sidebar">
+      <div class="card">
+        <h3>Telemetry (350m Radar)</h3>
+        <div class="metrics-grid">
+          <div class="metric"><div class="label">Carry Distance</div><div class="val" id="outCarry">0 m</div></div>
+          <div class="metric"><div class="label">Total Distance</div><div class="val" id="outTotal">0 m</div></div>
+          <div class="metric"><div class="label">Ball Speed</div><div class="val" id="outSpeed">0 km/h</div></div>
+          <div class="metric"><div class="label">Launch / Spin</div><div class="val" id="outSpin">12° / 2600</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Club Selection (15 Clubs)</h3>
+        <div class="club-grid" id="clubGrid"></div>
+      </div>
+
+      <div class="card">
+        <h3>Launch Parameters</h3>
+        <div class="slider-row">
+          <label><span>Ball Speed</span><span id="lblSpeed">240 km/h</span></label>
+          <input type="range" id="inSpeed" min="80" max="310" value="240" />
+        </div>
+        <div class="slider-row">
+          <label><span>Launch Angle</span><span id="lblAngle">12°</span></label>
+          <input type="range" id="inAngle" min="4" max="45" value="12" />
+        </div>
+        <div class="slider-row">
+          <label><span>Side Curve (Draw/Fade)</span><span id="lblCurve">0°</span></label>
+          <input type="range" id="inCurve" min="-20" max="20" value="0" />
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    YardLaunch Golf Simulator • 100% On-Device Processing • <a href="privacy.html">Privacy Policy</a>
+  </footer>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
+    }
+
+    const clubs = [
+      { name: 'DR', speed: 255, angle: 11, spin: 2400 },
+      { name: '3W', speed: 238, angle: 12, spin: 3100 },
+      { name: '5W', speed: 225, angle: 14, spin: 3800 },
+      { name: '3H', speed: 215, angle: 15, spin: 4200 },
+      { name: '4I', speed: 208, angle: 16, spin: 4600 },
+      { name: '5I', speed: 198, angle: 17, spin: 5200 },
+      { name: '6I', speed: 188, angle: 19, spin: 6000 },
+      { name: '7I', speed: 178, angle: 21, spin: 6800 },
+      { name: '8I', speed: 166, angle: 24, spin: 7600 },
+      { name: '9I', speed: 155, angle: 27, spin: 8400 },
+      { name: 'PW', speed: 144, angle: 30, spin: 9200 },
+      { name: 'GW', speed: 132, angle: 33, spin: 9800 },
+      { name: 'SW', speed: 118, angle: 36, spin: 10400 },
+      { name: 'LW', speed: 104, angle: 40, spin: 11000 },
+      { name: 'CHIP', speed: 75, angle: 25, spin: 6000 }
+    ];
+
+    let distUnit = 'm';
+    let speedUnit = 'kmh';
+    let modes = ['Free Practice', 'Random Green', 'Drag Green'];
+    let modeIdx = 0;
+    let selectedClub = clubs[0];
+    let greenTarget = { x: 0, dist: 150 };
+    let shots = [];
+    let animShot = null;
+
+    const canvas = document.getElementById('radarCanvas');
+    const ctx = canvas.getContext('2d');
+    const maxRangeM = 350;
+
+    function fmtDist(m) {
+      return distUnit === 'm' ? `${Math.round(m)} m` : `${Math.round(m * 1.09361)} yd`;
+    }
+    function fmtSpeed(kmh) {
+      return speedUnit === 'kmh' ? `${Math.round(kmh)} km/h` : `${Math.round(kmh * 0.621371)} mph`;
+    }
+
+    const clubGrid = document.getElementById('clubGrid');
+    clubs.forEach((c, idx) => {
+      const b = document.createElement('button');
+      b.className = 'club-btn' + (idx === 0 ? ' active' : '');
+      b.textContent = c.name;
+      b.onclick = () => {
+        document.querySelectorAll('.club-btn').forEach(x => x.classList.remove('active'));
+        b.classList.add('active');
+        selectedClub = c;
+        document.getElementById('inSpeed').value = c.speed;
+        document.getElementById('inAngle').value = c.angle;
+        updateLabels();
+      };
+      clubGrid.appendChild(b);
+    });
+
+    function updateLabels() {
+      const spd = Number(document.getElementById('inSpeed').value);
+      const ang = Number(document.getElementById('inAngle').value);
+      const crv = Number(document.getElementById('inCurve').value);
+      document.getElementById('lblSpeed').textContent = fmtSpeed(spd);
+      document.getElementById('lblAngle').textContent = `${ang}°`;
+      document.getElementById('lblCurve').textContent = `${crv}°`;
+    }
+
+    ['inSpeed', 'inAngle', 'inCurve'].forEach(id => {
+      document.getElementById(id).oninput = updateLabels;
+    });
+
+    document.getElementById('unitDistBtn').onclick = (e) => {
+      distUnit = distUnit === 'm' ? 'yd' : 'm';
+      e.target.textContent = `Units: ${distUnit === 'm' ? 'Meters' : 'Yards'}`;
+      updateLabels();
+      drawRadar();
+    };
+
+    document.getElementById('unitSpeedBtn').onclick = (e) => {
+      speedUnit = speedUnit === 'kmh' ? 'mph' : 'kmh';
+      e.target.textContent = `Speed: ${speedUnit === 'kmh' ? 'KM/H' : 'MP/H'}`;
+      updateLabels();
+    };
+
+    document.getElementById('modeBtn').onclick = (e) => {
+      modeIdx = (modeIdx + 1) % modes.length;
+      e.target.textContent = `Mode: ${modes[modeIdx]}`;
+      if (modes[modeIdx] === 'Random Green') {
+        greenTarget = { x: (Math.random() - 0.5) * 60, dist: 60 + Math.random() * 210 };
+      }
+      drawRadar();
+    };
+
+    document.getElementById('layoutBtn').onclick = (e) => {
+      document.body.classList.toggle('mobile-mode');
+      const isMob = document.body.classList.contains('mobile-mode');
+      e.target.textContent = `View: ${isMob ? 'Mobile' : 'Desktop'}`;
+    };
+
+    canvas.addEventListener('click', (e) => {
+      if (modes[modeIdx] !== 'Drag Green') return;
+      const rect = canvas.getBoundingClientRect();
+      const px = ((e.clientX - rect.left) / rect.width) * canvas.width;
+      const py = ((e.clientY - rect.top) / rect.height) * canvas.height;
+      const originY = canvas.height - 30;
+      const scale = (canvas.height - 60) / maxRangeM;
+      const dist = Math.max(20, Math.min(340, (originY - py) / scale));
+      const x = (px - canvas.width / 2) / scale;
+      greenTarget = { x, dist };
+      drawRadar();
+    });
+
+    document.getElementById('clearBtn').onclick = () => {
+      shots = [];
+      animShot = null;
+      drawRadar();
+    };
+
+    document.getElementById('launchBtn').onclick = () => {
+      const spdKmh = Number(document.getElementById('inSpeed').value);
+      const angDeg = Number(document.getElementById('inAngle').value);
+      const crvDeg = Number(document.getElementById('inCurve').value);
+      const v = spdKmh / 3.6;
+      const rad = (angDeg * Math.PI) / 180;
+      const carry = Math.min(345, ((v * v * Math.sin(2 * rad)) / 9.81) * 1.12);
+      const total = carry * (1 + Math.max(0.03, (35 - angDeg) * 0.004));
+      const lateral = Math.tan((crvDeg * Math.PI) / 180) * carry * 0.45;
+
+      animShot = { progress: 0, carry, total, lateral, spdKmh, angDeg };
+      requestAnimationFrame(stepAnim);
+    };
+
+    function stepAnim() {
+      if (!animShot) return;
+      animShot.progress += 0.035;
+      if (animShot.progress >= 1) {
+        shots.push({ ...animShot });
+        document.getElementById('outCarry').textContent = fmtDist(animShot.carry);
+        document.getElementById('outTotal').textContent = fmtDist(animShot.total);
+        document.getElementById('outSpeed').textContent = fmtSpeed(animShot.spdKmh);
+        document.getElementById('outSpin').textContent = `${animShot.angDeg}° / ${selectedClub.spin}`;
+        if (modes[modeIdx] === 'Random Green') {
+          greenTarget = { x: (Math.random() - 0.5) * 60, dist: 60 + Math.random() * 210 };
+        }
+        animShot = null;
+        drawRadar();
+        return;
+      }
+      drawRadar();
+      requestAnimationFrame(stepAnim);
+    }
+
+    function drawRadar() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const cx = canvas.width / 2;
+      const originY = canvas.height - 30;
+      const scale = (canvas.height - 60) / maxRangeM;
+
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1;
+      for (let r = 50; r <= maxRangeM; r += 50) {
+        ctx.beginPath();
+        ctx.arc(cx, originY, r * scale, Math.PI, 2 * Math.PI);
+        ctx.stroke();
+        ctx.fillStyle = '#64748b';
+        ctx.font = '11px sans-serif';
+        ctx.fillText(fmtDist(r), cx + 6, originY - r * scale + 12);
+      }
+
+      if (modes[modeIdx] !== 'Free Practice') {
+        const gx = cx + greenTarget.x * scale;
+        const gy = originY - greenTarget.dist * scale;
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.25)';
+        ctx.strokeStyle = '#10b981';
+        ctx.beginPath();
+        ctx.arc(gx, gy, 14 * scale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      const drawPath = (s, t, active) => {
+        const endX = cx + s.lateral * scale * t;
+        const endY = originY - s.carry * scale * t;
+        ctx.strokeStyle = active ? '#34d399' : 'rgba(16, 185, 129, 0.45)';
+        ctx.lineWidth = active ? 3 : 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, originY);
+        ctx.quadraticCurveTo(cx, originY - (s.carry * scale * t) * 0.5, endX, endY);
+        ctx.stroke();
+
+        ctx.fillStyle = active ? '#ffffff' : '#10b981';
+        ctx.beginPath();
+        ctx.arc(endX, endY, active ? 5 : 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      };
+
+      shots.forEach(s => drawPath(s, 1, false));
+      if (animShot) drawPath(animShot, animShot.progress, true);
+    }
+
+    updateLabels();
+    drawRadar();
+  </script>
+</body>
+</html>

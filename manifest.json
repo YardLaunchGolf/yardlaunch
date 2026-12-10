@@ -1,0 +1,24 @@
+{
+  "name": "YardLaunch Golf Launch Monitor",
+  "short_name": "YardLaunch",
+  "description": "Real-time golf launch monitor and 350m ball flight radar simulator.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b0f17",
+  "theme_color": "#10b981",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
