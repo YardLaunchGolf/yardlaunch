@@ -1,0 +1,1372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>YardLaunch — Blanket Impact & Real-Time Golf Radar</title>
+  <style>
+    :root {
+      --bg: #0b111a;
+      --card: #131c29;
+      --accent: #00e676;
+      --warn: #ffca28;
+      --danger: #ff5252;
+      --blue: #38bdf8;
+      --text: #f0f4f8;
+      --muted: #8b9bb4;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      padding: 12px;
+      max-width: 520px;
+      margin: 0 auto;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .header h1 { font-size: 18px; font-weight: 800; letter-spacing: 0.5px; }
+    .badge {
+      background: #1e2a3b;
+      padding: 4px 10px;
+      border-radius: 12px;
+      font-size: 11px;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 10px;
+      background: var(--card);
+      border: 1px solid #233044;
+      color: var(--muted);
+      border-radius: 10px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: #1a283b;
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    /* Portrait Camera Viewport */
+    #camera-container {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 9 / 16;
+      max-height: 66vh;
+      background: #000;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid #233044;
+      margin-bottom: 10px;
+      touch-action: none;
+    }
+    #camera-feed {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    #tracker-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    .hud-top {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+    }
+    .hud-bottom {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .pill {
+      background: rgba(11, 17, 26, 0.88);
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+
+    /* Calibration Panel */
+    #cal-panel {
+      display: none;
+      background: #142234;
+      border: 1px solid var(--blue);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    #cal-panel.open { display: block; }
+    .cal-title {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--blue);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .cal-inputs {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .cal-field label {
+      display: block;
+      font-size: 10px;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+    .cal-field input {
+      width: 100%;
+      background: #0b111a;
+      border: 1px solid #2b3c54;
+      color: var(--text);
+      padding: 7px 8px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    button.ctrl {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid #26354a;
+      padding: 10px 6px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.ctrl:active { transform: scale(0.97); }
+    button.ctrl.primary { background: var(--accent); color: #051b0e; border: none; }
+    button.ctrl.armed-btn {
+      background: #0d3321;
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    button.ctrl.disarmed-btn {
+      background: #2b161a;
+      border-color: var(--danger);
+      color: #ff8a80;
+    }
+    button.ctrl.active-toggle {
+      border-color: var(--warn);
+      color: var(--warn);
+      background: #292211;
+    }
+    button.ctrl.cal-active {
+      border-color: var(--blue);
+      color: var(--blue);
+      background: #12263a;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .stat-card {
+      background: var(--card);
+      padding: 10px 6px;
+      border-radius: 10px;
+      text-align: center;
+      border: 1px solid #1f2c3f;
+    }
+    .stat-label { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+    .stat-val { font-size: 20px; font-weight: 800; color: var(--text); }
+    .stat-unit { font-size: 10px; color: var(--accent); }
+
+    .meter-box {
+      background: var(--card);
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #1f2c3f;
+      margin-bottom: 10px;
+      font-size: 12px;
+    }
+    .meter-row {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 5px;
+      color: var(--muted);
+    }
+    .bar-bg {
+      height: 6px;
+      background: #0b111a;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.08s linear;
+    }
+
+    /* Live Radar Popup Window */
+    #radar-view {
+      display: none;
+      background: var(--card);
+      border-radius: 16px;
+      padding: 14px;
+      text-align: center;
+      border: 1.5px solid var(--accent);
+      margin-bottom: 12px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+    }
+    .radar-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    #radar-canvas {
+      width: 100%;
+      aspect-ratio: 9 / 12;
+      max-height: 55vh;
+      background: #08120e;
+      border-radius: 12px;
+      margin: 0 auto 10px auto;
+      display: block;
+      border: 1px solid #1f3b2c;
+    }
+    .radar-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .tip {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.4;
+      background: #101824;
+      padding: 10px;
+      border-radius: 10px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <h1>⛳ YardLaunch</h1>
+    <span class="badge" id="cal-badge">BLANKET: 2.0m × 2.0m</span>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" id="tab-cam">📷 Blanket Camera</button>
+    <button class="tab-btn" id="tab-rad">📊 Live Shot Radar</button>
+  </div>
+
+  <!-- CAMERA VIEW -->
+  <div id="camera-view">
+    <div id="camera-container">
+      <video id="camera-feed" autoplay playsinline muted></video>
+      <canvas id="tracker-canvas"></canvas>
+
+      <div class="hud-top">
+        <span class="pill" id="fps-pill">0 FPS</span>
+        <span class="pill" id="lock-status">TAP START CAMERA</span>
+      </div>
+
+      <div class="hud-bottom">
+        <span class="pill" id="hint-pill" style="color: #cbd5e1;">Mic always active • Waits for blanket impact</span>
+      </div>
+    </div>
+
+    <!-- Blanket Size Calibration Drawer -->
+    <div id="cal-panel">
+      <div class="cal-title">
+        <span>📐 CALIBRATE BLANKET DIMENSIONS</span>
+        <span>Scale Ready</span>
+      </div>
+      <div class="cal-inputs">
+        <div class="cal-field">
+          <label>Blanket Width (m)</label>
+          <input type="number" id="inp-width" value="2.0" step="0.1" min="0.5" max="10" />
+        </div>
+        <div class="cal-field">
+          <label>Blanket Height (m)</label>
+          <input type="number" id="inp-height" value="2.0" step="0.1" min="0.5" max="10" />
+        </div>
+        <div class="cal-field">
+          <label>Tee Distance (m)</label>
+          <input type="number" id="inp-dist" value="2.5" step="0.1" min="0.5" max="15" />
+        </div>
+      </div>
+      <div style="font-size: 11px; color: #94a3b8;">
+        Drag the <strong>4 blue corner handles</strong> on the camera screen to align with your hitting blanket edges, then tap <strong>Done Cal</strong>.
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="ctrl primary" id="btn-start">📷 Start Camera</button>
+      <button class="ctrl armed-btn" id="btn-arm">🛡️ Armed: ON</button>
+      <button class="ctrl" id="btn-cal">📐 Calibrate Size</button>
+      <button class="ctrl" id="btn-torch">🔦 Flash: OFF</button>
+      <button class="ctrl" id="btn-sens">🎚️ Trigger: Med</button>
+      <button class="ctrl" id="btn-lens">🔍 Lens: Main</button>
+      <button class="ctrl" id="btn-unit">📏 Unit: Yds</button>
+      <button class="ctrl" id="btn-test-cam">⚡ Test Shot</button>
+      <button class="ctrl" id="btn-clear">🗑 Reset</button>
+    </div>
+  </div>
+
+  <!-- LIVE RADAR WINDOW (Automatically Pops Up on Blanket Impact) -->
+  <div id="radar-view">
+    <div class="radar-header">
+      <span style="font-size: 12px; color: var(--accent); font-weight: 800;">📡 REAL-TIME FLIGHT RADAR</span>
+      <span class="pill" id="radar-live-dist" style="color: var(--accent);">0 yds</span>
+    </div>
+    <canvas id="radar-canvas" width="360" height="460"></canvas>
+    <div id="radar-summary" style="font-size: 13px; color: var(--muted); margin-bottom: 6px;">
+      Waiting for real ball impact on blanket...
+    </div>
+    <div class="radar-actions">
+      <button class="ctrl primary" id="btn-test-radar">⚡ Test Shot</button>
+      <button class="ctrl" id="btn-replay">🔄 Replay</button>
+      <button class="ctrl" id="btn-reset-radar">🗑 Reset</button>
+    </div>
+  </div>
+
+  <!-- TELEMETRY READOUTS -->
+  <div class="stats-grid">
+    <div class="stat-card">
+      <div class="stat-label">CARRY</div>
+      <div class="stat-val" id="val-carry">0</div>
+      <div class="stat-unit unit-lbl">yds</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">TOTAL</div>
+      <div class="stat-val" id="val-total">0</div>
+      <div class="stat-unit unit-lbl">yds</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">BALL SPEED</div>
+      <div class="stat-val" id="val-speed">0</div>
+      <div class="stat-unit">mph</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">LAUNCH</div>
+      <div class="stat-val" id="val-launch">0°</div>
+      <div class="stat-unit">deg</div>
+    </div>
+  </div>
+
+  <!-- IMPACT & AUDIO METERS -->
+  <div class="meter-box">
+    <div class="meter-row">
+      <span>Focused Impact Impulse</span>
+      <span id="ripple-text">0%</span>
+    </div>
+    <div class="bar-bg" style="margin-bottom: 10px;">
+      <div class="bar-fill" id="ripple-bar"></div>
+    </div>
+
+    <div class="meter-row">
+      <span>Always-On Mic Impact Spike (2–8 kHz)</span>
+      <span id="audio-text">Listening...</span>
+    </div>
+    <div class="bar-bg">
+      <div class="bar-fill" id="audio-bar" style="background: #38bdf8;"></div>
+    </div>
+  </div>
+
+  <div class="tip">
+    <strong>Automatic Impact Pop-Up:</strong> Your microphone stays active continuously. When the ball strikes the calibrated blanket, the <strong>Live Shot Radar window automatically pops up</strong> to show the ball traveling in real time. Tap <strong>🗑 Reset</strong> on the radar window to clear and return to the blanket camera.
+  </div>
+
+  <script>
+    const video = document.getElementById('camera-feed');
+    const canvas = document.getElementById('tracker-canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const statusPill = document.getElementById('lock-status');
+    const fpsPill = document.getElementById('fps-pill');
+    const rippleBar = document.getElementById('ripple-bar');
+    const rippleText = document.getElementById('ripple-text');
+    const audioBar = document.getElementById('audio-bar');
+    const audioText = document.getElementById('audio-text');
+
+    const diffCanvas = document.createElement('canvas');
+    const diffCtx = diffCanvas.getContext('2d', { willReadFrequently: true });
+
+    let videoStream = null;
+    let videoTrack = null;
+    let micStream = null;
+    let audioCtx = null;
+    let micRunning = false;
+
+    let isTracking = false;
+    let torchOn = false;
+    let useMeters = false;
+    let isCalibrating = false;
+
+    let systemArmed = true;
+    const SENS_PRESETS = [
+      { label: 'Low', minImpulse: 58, minPeakDiff: 54, maxAreaRatio: 0.26 },
+      { label: 'Med', minImpulse: 40, minPeakDiff: 42, maxAreaRatio: 0.32 },
+      { label: 'High', minImpulse: 25, minPeakDiff: 32, maxAreaRatio: 0.38 }
+    ];
+    let sensIdx = 1;
+
+    let calmFrames = 0;
+    const CALM_FRAMES_REQUIRED = 60; // ~2 seconds stillness guard
+
+    let rearCameras = [];
+    let currentCamIdx = 0;
+
+    let blanketWidthM = 2.0;
+    let blanketHeightM = 2.0;
+    let teeDistM = 2.5;
+
+    let box = { x1: 0.14, y1: 0.18, x2: 0.86, y2: 0.78 };
+    let activeHandle = null;
+    let dragStart = { x: 0, y: 0 };
+    let boxStart = { ...box };
+
+    let prevGrayFrame = null;
+    let lastImpactTime = 0;
+    let lastImpactPoint = null;
+    let impactFlashAlpha = 0;
+
+    let audioSpikeLevel = 0;
+    let peakRecentAudio = 0;
+    let lastClubSoundTime = 0;
+
+    let frameCount = 0;
+    let lastFpsTime = performance.now();
+
+    let radarAnimId = null;
+    let lastShotData = null;
+
+    // 1. Always-On Microphone Engine (Starts immediately & auto-resumes on any tap)
+    async function ensureMicAlwaysOn() {
+      try {
+        if (audioCtx && audioCtx.state === 'suspended') {
+          await audioCtx.resume();
+        }
+        if (micRunning && micStream && micStream.active) {
+          return;
+        }
+
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
+          },
+          video: false
+        });
+
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') {
+          await audioCtx.resume();
+        }
+
+        const source = audioCtx.createMediaStreamSource(micStream);
+        const analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 512;
+        source.connect(analyser);
+
+        const dataArray = new Uint8Array(analyser.frequencyBinCount);
+        const sampleRate = audioCtx.sampleRate;
+        const binSize = sampleRate / analyser.fftSize;
+
+        const minBin = Math.floor(1800 / binSize);
+        const maxBin = Math.min(dataArray.length - 1, Math.floor(8500 / binSize));
+
+        micRunning = true;
+
+        function monitorAudio() {
+          if (!micStream || !micStream.active) {
+            micRunning = false;
+            audioText.innerText = 'Reconnecting...';
+            setTimeout(ensureMicAlwaysOn, 1000);
+            return;
+          }
+
+          analyser.getByteFrequencyData(dataArray);
+
+          let sum = 0;
+          let peakVal = 0;
+          for (let i = minBin; i <= maxBin; i++) {
+            sum += dataArray[i];
+            if (dataArray[i] > peakVal) peakVal = dataArray[i];
+          }
+          const avg = sum / (maxBin - minBin + 1);
+          const level = Math.min(100, Math.round(((avg * 0.6 + peakVal * 0.4) / 190) * 100));
+          audioSpikeLevel = level;
+
+          audioBar.style.width = level + '%';
+          audioText.innerText = `ON (${level}%)`;
+
+          if (level >= 48) {
+            lastClubSoundTime = performance.now();
+            peakRecentAudio = Math.max(peakRecentAudio, level);
+          }
+          if (performance.now() - lastClubSoundTime > 950) {
+            peakRecentAudio = 0;
+          }
+
+          requestAnimationFrame(monitorAudio);
+        }
+        monitorAudio();
+      } catch (err) {
+        micRunning = false;
+        audioText.innerText = 'Tap screen to enable Mic';
+      }
+    }
+
+    // Start mic immediately on load and on first user interaction (required by iOS/Android Safari/Chrome)
+    window.addEventListener('load', ensureMicAlwaysOn);
+    document.addEventListener('pointerdown', ensureMicAlwaysOn, { passive: true });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) ensureMicAlwaysOn();
+    });
+
+    function syncCanvasSize() {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.round(rect.width * dpr);
+        const h = Math.round(rect.height * dpr);
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+          diffCanvas.width = 120;
+          diffCanvas.height = 200;
+          prevGrayFrame = null;
+          calmFrames = 0;
+        }
+      }
+    }
+    window.addEventListener('resize', syncCanvasSize);
+
+    function drawVideoCover(targetCtx, targetW, targetH) {
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      if (!vw || !vh) return;
+
+      const videoRatio = vw / vh;
+      const targetRatio = targetW / targetH;
+      let sx = 0, sy = 0, sw = vw, sh = vh;
+
+      if (videoRatio > targetRatio) {
+        sw = vh * targetRatio;
+        sx = (vw - sw) / 2;
+      } else {
+        sh = vw / targetRatio;
+        sy = (vh - sh) / 2;
+      }
+      targetCtx.drawImage(video, sx, sy, sw, sh, 0, 0, targetW, targetH);
+    }
+
+    function getNormPointer(e) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: Math.max(0.03, Math.min(0.97, (e.clientX - rect.left) / rect.width)),
+        y: Math.max(0.05, Math.min(0.95, (e.clientY - rect.top) / rect.height))
+      };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      const p = getNormPointer(e);
+      const tol = 0.08;
+
+      if (Math.hypot(p.x - box.x1, p.y - box.y1) < tol) activeHandle = 'tl';
+      else if (Math.hypot(p.x - box.x2, p.y - box.y1) < tol) activeHandle = 'tr';
+      else if (Math.hypot(p.x - box.x1, p.y - box.y2) < tol) activeHandle = 'bl';
+      else if (Math.hypot(p.x - box.x2, p.y - box.y2) < tol) activeHandle = 'br';
+      else if (p.x > box.x1 && p.x < box.x2 && p.y > box.y1 && p.y < box.y2 && isCalibrating) {
+        activeHandle = 'move';
+      }
+
+      if (activeHandle) {
+        dragStart = p;
+        boxStart = { ...box };
+        calmFrames = 0;
+        canvas.setPointerCapture(e.pointerId);
+      }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!activeHandle) return;
+      const p = getNormPointer(e);
+      const minSize = 0.15;
+
+      if (activeHandle === 'tl') {
+        box.x1 = Math.min(box.x2 - minSize, p.x);
+        box.y1 = Math.min(box.y2 - minSize, p.y);
+      } else if (activeHandle === 'tr') {
+        box.x2 = Math.max(box.x1 + minSize, p.x);
+        box.y1 = Math.min(box.y2 - minSize, p.y);
+      } else if (activeHandle === 'bl') {
+        box.x1 = Math.min(box.x2 - minSize, p.x);
+        box.y2 = Math.max(box.y1 + minSize, p.y);
+      } else if (activeHandle === 'br') {
+        box.x2 = Math.max(box.x1 + minSize, p.x);
+        box.y2 = Math.max(box.y1 + minSize, p.y);
+      } else if (activeHandle === 'move') {
+        const dx = p.x - dragStart.x;
+        const dy = p.y - dragStart.y;
+        const w = boxStart.x2 - boxStart.x1;
+        const h = boxStart.y2 - boxStart.y1;
+        box.x1 = Math.max(0.03, Math.min(0.97 - w, boxStart.x1 + dx));
+        box.y1 = Math.max(0.05, Math.min(0.95 - h, boxStart.y1 + dy));
+        box.x2 = box.x1 + w;
+        box.y2 = box.y1 + h;
+      }
+      prevGrayFrame = null;
+      calmFrames = 0;
+    });
+
+    canvas.addEventListener('pointerup', (e) => {
+      if (activeHandle) {
+        activeHandle = null;
+        calmFrames = 0;
+        canvas.releasePointerCapture(e.pointerId);
+      }
+    });
+
+    async function detectBestRearCameras() {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const videoInputs = devices.filter(d => d.kind === 'videoinput');
+      const backCams = videoInputs.filter(d => /back|rear|environment/i.test(d.label));
+
+      if (backCams.length > 0) {
+        backCams.sort((a, b) => {
+          const score = (label) => {
+            const l = label.toLowerCase();
+            if (l.includes('ultra') || l.includes('0.5')) return -2;
+            if (l.includes('macro') || l.includes('depth') || l.includes('tof')) return -3;
+            if (l.includes('camera 0') || l.includes('main') || l.includes('1x')) return 5;
+            return 1;
+          };
+          return score(b.label) - score(a.label);
+        });
+        rearCameras = backCams;
+      } else {
+        rearCameras = videoInputs;
+      }
+    }
+
+    async function startSystem(useSpecificDevice = false) {
+      await ensureMicAlwaysOn();
+
+      if (videoStream) {
+        videoStream.getTracks().forEach(t => t.stop());
+      }
+      torchOn = false;
+      updateTorchButton();
+      calmFrames = 0;
+
+      try {
+        if (!useSpecificDevice && rearCameras.length === 0) {
+          const tempStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' } },
+            audio: false
+          });
+          await detectBestRearCameras();
+          tempStream.getTracks().forEach(t => t.stop());
+        }
+
+        const selectedCam = rearCameras[currentCamIdx];
+        const videoConstraints = selectedCam && selectedCam.deviceId
+          ? {
+              deviceId: { exact: selectedCam.deviceId },
+              width: { ideal: 1080 },
+              height: { ideal: 1920 },
+              frameRate: { ideal: 60, min: 30 }
+            }
+          : {
+              facingMode: { ideal: 'environment' },
+              width: { ideal: 1080 },
+              height: { ideal: 1920 },
+              frameRate: { ideal: 60, min: 30 }
+            };
+
+        // Keep video stream separate from always-on mic stream so camera switches never drop the mic
+        videoStream = await navigator.mediaDevices.getUserMedia({
+          video: videoConstraints,
+          audio: false
+        });
+
+        videoTrack = videoStream.getVideoTracks()[0];
+        document.getElementById('btn-lens').innerText = `🔍 Lens: ${currentCamIdx + 1}/${Math.max(1, rearCameras.length)}`;
+
+        video.srcObject = videoStream;
+
+        video.onloadedmetadata = () => {
+          syncCanvasSize();
+          isTracking = true;
+          prevGrayFrame = null;
+          calmFrames = 0;
+          requestAnimationFrame(processFrame);
+        };
+      } catch (err) {
+        statusPill.innerText = '⚠️ CAMERA PERMISSION DENIED';
+        console.error(err);
+      }
+    }
+
+    // 2. Fixed Flashlight / Torch Controller (Works across Android Chrome & iOS Safari WebKit)
+    async function toggleTorch() {
+      if (!videoTrack) {
+        await startSystem(false);
+        if (!videoTrack) return;
+      }
+
+      const nextState = !torchOn;
+
+      try {
+        // Method A: Standard advanced torch constraint (Android Chrome / Edge)
+        await videoTrack.applyConstraints({
+          advanced: [{ torch: nextState }]
+        });
+        torchOn = nextState;
+        updateTorchButton();
+        calmFrames = 0;
+        return;
+      } catch (e1) {
+        try {
+          // Method B: Top-level torch constraint (iOS Safari 17+ / newer WebKit)
+          await videoTrack.applyConstraints({
+            torch: nextState
+          });
+          torchOn = nextState;
+          updateTorchButton();
+          calmFrames = 0;
+          return;
+        } catch (e2) {
+          // Method C: Re-acquire rear camera track with torch constraint directly if live applyConstraints failed
+          try {
+            const selectedCam = rearCameras[currentCamIdx];
+            const reStream = await navigator.mediaDevices.getUserMedia({
+              video: {
+                ...(selectedCam && selectedCam.deviceId
+                  ? { deviceId: { exact: selectedCam.deviceId } }
+                  : { facingMode: { ideal: 'environment' } }),
+                width: { ideal: 1080 },
+                height: { ideal: 1920 },
+                advanced: [{ torch: nextState }]
+              },
+              audio: false
+            });
+            if (videoStream) videoStream.getTracks().forEach(t => t.stop());
+            videoStream = reStream;
+            videoTrack = videoStream.getVideoTracks()[0];
+            video.srcObject = videoStream;
+            torchOn = nextState;
+            updateTorchButton();
+            calmFrames = 0;
+            return;
+          } catch (e3) {
+            // If current lens (e.g. front or auxiliary) has no LED flash, try switching to main rear lens
+            if (rearCameras.length > 1 && currentCamIdx !== 0) {
+              currentCamIdx = 0;
+              await startSystem(true);
+              statusPill.innerText = '💡 SWITCHED TO MAIN LENS — TAP FLASH AGAIN';
+            } else {
+              statusPill.innerText = '⚠️ FLASHLIGHT UNAVAILABLE ON THIS BROWSER';
+            }
+          }
+        }
+      }
+    }
+
+    function updateTorchButton() {
+      const btn = document.getElementById('btn-torch');
+      btn.innerText = torchOn ? '🔦 Flash: ON' : '🔦 Flash: OFF';
+      btn.classList.toggle('active-toggle', torchOn);
+    }
+
+    // 3. Blanket Impact Detection Loop
+    function processFrame(now) {
+      if (!isTracking) return;
+
+      syncCanvasSize();
+
+      frameCount++;
+      if (now - lastFpsTime >= 1000) {
+        fpsPill.innerText = frameCount + ' FPS';
+        frameCount = 0;
+        lastFpsTime = now;
+      }
+
+      const dw = diffCanvas.width;
+      const dh = diffCanvas.height;
+      drawVideoCover(diffCtx, dw, dh);
+      const frame = diffCtx.getImageData(0, 0, dw, dh).data;
+
+      const bx1 = Math.max(1, Math.floor(box.x1 * dw));
+      const by1 = Math.max(1, Math.floor(box.y1 * dh));
+      const bx2 = Math.min(dw - 2, Math.floor(box.x2 * dw));
+      const by2 = Math.min(dh - 2, Math.floor(box.y2 * dh));
+
+      const gray = new Uint8Array(dw * dh);
+      for (let i = 0, j = 0; i < frame.length; i += 4, j++) {
+        gray[j] = (frame[i] * 77 + frame[i + 1] * 150 + frame[i + 2] * 29) >> 8;
+      }
+
+      if (prevGrayFrame && !isCalibrating && !activeHandle) {
+        // Check outer frame stability to reject camera shake
+        let outerChanged = 0;
+        let outerTotal = 0;
+        for (let y = 2; y < dh - 2; y += 2) {
+          for (let x = 2; x < dw - 2; x += 2) {
+            if (x < bx1 - 4 || x > bx2 + 4 || y < by1 - 4 || y > by2 + 4) {
+              outerTotal++;
+              if (Math.abs(gray[y * dw + x] - prevGrayFrame[y * dw + x]) > 28) {
+                outerChanged++;
+              }
+            }
+          }
+        }
+        const globalMotionRatio = outerTotal > 0 ? (outerChanged / outerTotal) : 0;
+
+        // Measure localized impact inside calibrated blanket
+        let sumX = 0, sumY = 0, sumEnergy = 0, activePixels = 0;
+        let maxDiff = 0, peakX = 0, peakY = 0;
+        let minActiveX = bx2, maxActiveX = bx1, minActiveY = by2, maxActiveY = by1;
+
+        for (let y = by1; y <= by2; y++) {
+          for (let x = bx1; x <= bx2; x++) {
+            const idx = y * dw + x;
+            const d = Math.abs(gray[idx] - prevGrayFrame[idx]);
+            if (d > 30) {
+              const weight = d * d;
+              sumX += x * weight;
+              sumY += y * weight;
+              sumEnergy += weight;
+              activePixels++;
+              if (x < minActiveX) minActiveX = x;
+              if (x > maxActiveX) maxActiveX = x;
+              if (y < minActiveY) minActiveY = y;
+              if (y > maxActiveY) maxActiveY = y;
+              if (d > maxDiff) {
+                maxDiff = d;
+                peakX = x;
+                peakY = y;
+              }
+            }
+          }
+        }
+
+        const blanketW = Math.max(1, bx2 - bx1);
+        const blanketH = Math.max(1, by2 - by1);
+        const blanketArea = blanketW * blanketH;
+        const activeRatio = activePixels / blanketArea;
+
+        const activeSpanW = Math.max(1, maxActiveX - minActiveX);
+        const activeSpanH = Math.max(1, maxActiveY - minActiveY);
+        const spanRatio = (activeSpanW * activeSpanH) / blanketArea;
+
+        const impulseScore = Math.min(100, Math.round((sumEnergy / (blanketArea * 20))));
+
+        rippleBar.style.width = impulseScore + '%';
+        rippleText.innerText = impulseScore + '%';
+
+        if (globalMotionRatio > 0.08 || activeRatio > 0.40) {
+          calmFrames = Math.max(0, calmFrames - 10);
+        } else if (activeRatio < 0.015) {
+          calmFrames = Math.min(CALM_FRAMES_REQUIRED, calmFrames + 1);
+        }
+
+        const isSettled = calmFrames >= CALM_FRAMES_REQUIRED;
+        const preset = SENS_PRESETS[sensIdx];
+        const soundConfirmed = !micRunning || ((now - lastClubSoundTime) < 950);
+
+        if (
+          systemArmed &&
+          isSettled &&
+          globalMotionRatio < 0.06 &&
+          impulseScore >= preset.minImpulse &&
+          maxDiff >= preset.minPeakDiff &&
+          activeRatio >= 0.005 &&
+          activeRatio <= preset.maxAreaRatio &&
+          spanRatio <= 0.58 &&
+          soundConfirmed &&
+          (now - lastImpactTime) > 2200
+        ) {
+          lastImpactTime = now;
+          calmFrames = 0;
+
+          const cx = (sumX / sumEnergy) * 0.6 + peakX * 0.4;
+          const cy = (sumY / sumEnergy) * 0.6 + peakY * 0.4;
+
+          const relX = Math.max(0, Math.min(1, (cx - bx1) / blanketW));
+          const relY = Math.max(0, Math.min(1, (cy - by1) / blanketH));
+
+          lastImpactPoint = {
+            normX: cx / dw,
+            normY: cy / dh,
+            relX,
+            relY
+          };
+          impactFlashAlpha = 1.0;
+
+          // Calculate shot and immediately pop up the Live Radar window
+          calculateBlanketImpactPhysics(relX, relY, impulseScore, peakRecentAudio);
+        }
+      }
+
+      prevGrayFrame = gray;
+      drawBlanketOverlay();
+      requestAnimationFrame(processFrame);
+    }
+
+    function calculateBlanketImpactPhysics(relX, relY, impulseScore, audioPeak) {
+      const impactHeightM = (1 - relY) * blanketHeightM;
+      const lateralOffsetM = (relX - 0.5) * blanketWidthM;
+
+      const launchRad = Math.atan2(Math.max(0.05, impactHeightM), Math.max(0.5, teeDistM));
+      const launchDeg = Math.max(4, Math.min(48, Math.round(launchRad * (180 / Math.PI))));
+
+      const sideRad = Math.atan2(lateralOffsetM, Math.max(0.5, teeDistM));
+      const sideDeg = Math.max(-25, Math.min(25, Math.round(sideRad * (180 / Math.PI))));
+
+      const audioFactor = audioPeak > 0 ? (audioPeak * 0.25) : 12;
+      const rawMph = 76 + (impulseScore * 0.72) + audioFactor;
+      const ballSpeedMph = Math.max(60, Math.min(182, Math.round(rawMph)));
+
+      triggerShotResult(ballSpeedMph, launchDeg, sideDeg);
+    }
+
+    // Pop up the Radar Window and animate the real-time ball trajectory
+    function triggerShotResult(speedMph, launchDeg, sideDeg) {
+      const rad = launchDeg * (Math.PI / 180);
+      const carryYds = Math.round((speedMph * 1.62) * Math.sin(2 * rad) * 1.48 + (speedMph * 0.42));
+      const totalYds = Math.round(carryYds * (launchDeg < 16 ? 1.11 : 1.06));
+
+      const factor = useMeters ? 0.9144 : 1;
+      const unitStr = useMeters ? 'm' : 'yds';
+      const displayCarry = Math.round(carryYds * factor);
+      const displayTotal = Math.round(totalYds * factor);
+
+      document.getElementById('val-carry').innerText = displayCarry;
+      document.getElementById('val-total').innerText = displayTotal;
+      document.getElementById('val-speed').innerText = speedMph;
+      document.getElementById('val-launch').innerText = launchDeg + '°';
+      document.querySelectorAll('.unit-lbl').forEach(el => el.innerText = unitStr);
+
+      statusPill.innerText = `💥 IMPACT! ${displayCarry} ${unitStr} (${launchDeg}°)`;
+      statusPill.style.color = '#00e676';
+
+      lastShotData = {
+        carry: displayCarry,
+        total: displayTotal,
+        speedMph,
+        launchDeg,
+        sideDeg,
+        unit: unitStr
+      };
+
+      // Pop up Live Radar Window immediately on impact
+      popUpRadarWindow();
+      animateLiveRadar(lastShotData);
+    }
+
+    function drawBlanketOverlay() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const x1 = box.x1 * canvas.width;
+      const y1 = box.y1 * canvas.height;
+      const x2 = box.x2 * canvas.width;
+      const y2 = box.y2 * canvas.height;
+      const w = x2 - x1;
+      const h = y2 - y1;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.beginPath();
+      ctx.rect(0, 0, canvas.width, canvas.height);
+      ctx.rect(x1, y1, w, h);
+      ctx.fill('evenodd');
+      ctx.restore();
+
+      const isSettled = calmFrames >= CALM_FRAMES_REQUIRED;
+      let strokeColor = '#00e676';
+      if (isCalibrating) strokeColor = '#38bdf8';
+      else if (!systemArmed) strokeColor = '#ff5252';
+      else if (!isSettled) strokeColor = '#ffca28';
+
+      ctx.lineWidth = isCalibrating ? 3.5 : 2.5;
+      ctx.strokeStyle = strokeColor;
+      ctx.setLineDash(isCalibrating || !isSettled ? [10, 6] : []);
+      ctx.strokeRect(x1, y1, w, h);
+      ctx.setLineDash([]);
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x1 + w / 2, y1);
+      ctx.lineTo(x1 + w / 2, y2);
+      ctx.moveTo(x1, y1 + h / 2);
+      ctx.lineTo(x2, y1 + h / 2);
+      ctx.stroke();
+
+      ctx.fillStyle = strokeColor;
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(`${blanketWidthM.toFixed(1)}m W`, x1 + w / 2 - 22, y1 - 8);
+      ctx.fillText(`${blanketHeightM.toFixed(1)}m H`, x1 + 6, y1 + h / 2 - 6);
+
+      const corners = [[x1, y1], [x2, y1], [x1, y2], [x2, y2]];
+      corners.forEach(([cx, cy]) => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, isCalibrating ? 10 : 6.5, 0, Math.PI * 2);
+        ctx.fillStyle = strokeColor;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#0b111a';
+        ctx.stroke();
+      });
+
+      if (lastImpactPoint && impactFlashAlpha > 0.02) {
+        const ix = lastImpactPoint.normX * canvas.width;
+        const iy = lastImpactPoint.normY * canvas.height;
+
+        ctx.beginPath();
+        ctx.arc(ix, iy, 28 * (1.4 - impactFlashAlpha * 0.4), 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(255, 82, 82, ${impactFlashAlpha})`;
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(ix, iy, 8, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 202, 40, ${impactFlashAlpha})`;
+        ctx.fill();
+
+        impactFlashAlpha *= 0.96;
+      }
+
+      if (isTracking && impactFlashAlpha <= 0.1) {
+        if (isCalibrating) {
+          statusPill.innerText = '📐 DRAG CORNERS TO FIT BLANKET';
+          statusPill.style.color = '#38bdf8';
+        } else if (!systemArmed) {
+          statusPill.innerText = '⏸️ PAUSED (ARMED: OFF)';
+          statusPill.style.color = '#ff8a80';
+        } else if (!isSettled) {
+          const pct = Math.round((calmFrames / CALM_FRAMES_REQUIRED) * 100);
+          statusPill.innerText = `⏳ STABILIZING BLANKET... ${pct}%`;
+          statusPill.style.color = '#ffca28';
+        } else {
+          statusPill.innerText = '🟢 READY — WAITING FOR BALL IMPACT';
+          statusPill.style.color = '#00e676';
+        }
+      }
+    }
+
+    function drawEmptyRadarGrid() {
+      const rCanvas = document.getElementById('radar-canvas');
+      const rCtx = rCanvas.getContext('2d');
+      rCtx.clearRect(0, 0, rCanvas.width, rCanvas.height);
+
+      const padBottom = 36;
+      const padTop = 28;
+      const usableH = rCanvas.height - padBottom - padTop;
+      const centerX = rCanvas.width / 2;
+      const teeY = rCanvas.height - padBottom;
+      const maxScale = useMeters ? 300 : 330;
+      const unit = useMeters ? 'm' : 'yds';
+
+      for (let d = 50; d <= maxScale; d += 50) {
+        const y = teeY - (d / maxScale) * usableH;
+
+        rCtx.strokeStyle = d % 100 === 0 ? 'rgba(0, 230, 118, 0.25)' : 'rgba(255, 255, 255, 0.10)';
+        rCtx.lineWidth = d % 100 === 0 ? 1.5 : 1;
+        rCtx.beginPath();
+        rCtx.arc(centerX, teeY, teeY - y, Math.PI * 1.18, Math.PI * 1.82);
+        rCtx.stroke();
+
+        rCtx.fillStyle = 'rgba(148, 163, 184, 0.85)';
+        rCtx.font = 'bold 11px sans-serif';
+        rCtx.fillText(`${d}${unit}`, 12, y + 4);
+        rCtx.fillText(`${d}${unit}`, rCanvas.width - 44, y + 4);
+      }
+
+      rCtx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      rCtx.setLineDash([5, 5]);
+      rCtx.beginPath();
+      rCtx.moveTo(centerX, teeY);
+      rCtx.lineTo(centerX, padTop);
+      rCtx.stroke();
+      rCtx.setLineDash([]);
+
+      rCtx.fillStyle = '#94a3b8';
+      rCtx.beginPath();
+      rCtx.arc(centerX, teeY, 5, 0, Math.PI * 2);
+      rCtx.fill();
+    }
+
+    function animateLiveRadar(shot) {
+      if (radarAnimId) cancelAnimationFrame(radarAnimId);
+
+      const rCanvas = document.getElementById('radar-canvas');
+      const rCtx = rCanvas.getContext('2d');
+      const startTime = performance.now();
+
+      const flightDurationMs = Math.max(1800, Math.min(4200, shot.carry * 13));
+      const maxScale = useMeters ? 300 : 330;
+      const trail = [];
+
+      function renderFrame(now) {
+        const elapsed = now - startTime;
+        const progress = Math.min(1, elapsed / flightDurationMs);
+        const eased = 1 - Math.pow(1 - progress, 1.45);
+
+        drawEmptyRadarGrid();
+
+        const padBottom = 36;
+        const padTop = 28;
+        const usableH = rCanvas.height - padBottom - padTop;
+        const centerX = rCanvas.width / 2;
+        const teeY = rCanvas.height - padBottom;
+
+        const currentDist = shot.carry * eased;
+        const lateralFactor = Math.sin((shot.sideDeg || 0) * (Math.PI / 180));
+        const forwardPx = (currentDist / maxScale) * usableH;
+        const sidePx = lateralFactor * forwardPx * 1.6;
+        const heightArc = Math.sin(progress * Math.PI) * (shot.launchDeg * 0.9);
+
+        const ballX = centerX + sidePx;
+        const ballY = teeY - forwardPx;
+        const visualBallY = ballY - heightArc;
+
+        trail.push({ x: ballX, y: ballY, vy: visualBallY });
+
+        rCtx.strokeStyle = 'rgba(0, 230, 118, 0.28)';
+        rCtx.lineWidth = 2;
+        rCtx.beginPath();
+        trail.forEach((pt, idx) => {
+          if (idx === 0) rCtx.moveTo(pt.x, pt.y);
+          else rCtx.lineTo(pt.x, pt.y);
+        });
+        rCtx.stroke();
+
+        rCtx.strokeStyle = '#00e676';
+        rCtx.lineWidth = 3.5;
+        rCtx.beginPath();
+        trail.forEach((pt, idx) => {
+          if (idx === 0) rCtx.moveTo(pt.x, pt.vy);
+          else rCtx.lineTo(pt.x, pt.vy);
+        });
+        rCtx.stroke();
+
+        const ballRadius = 5 + Math.sin(progress * Math.PI) * 3.5;
+        rCtx.fillStyle = '#ffffff';
+        rCtx.beginPath();
+        rCtx.arc(ballX, visualBallY, ballRadius, 0, Math.PI * 2);
+        rCtx.fill();
+        rCtx.strokeStyle = '#00e676';
+        rCtx.lineWidth = 2;
+        rCtx.stroke();
+
+        const liveDistRounded = Math.round(currentDist);
+        document.getElementById('radar-live-dist').innerText = `${liveDistRounded} ${shot.unit}`;
+
+        rCtx.fillStyle = 'rgba(11, 17, 26, 0.85)';
+        rCtx.fillRect(ballX + 10, visualBallY - 14, 62, 20);
+        rCtx.fillStyle = '#00e676';
+        rCtx.font = 'bold 12px sans-serif';
+        rCtx.fillText(`${liveDistRounded} ${shot.unit}`, ballX + 15, visualBallY);
+
+        if (progress < 1) {
+          radarAnimId = requestAnimationFrame(renderFrame);
+        } else {
+          const totalPx = Math.min(usableH, (shot.total / maxScale) * usableH);
+          const totalX = centerX + lateralFactor * totalPx * 1.6;
+          const totalY = teeY - totalPx;
+
+          rCtx.strokeStyle = '#ffca28';
+          rCtx.setLineDash([4, 4]);
+          rCtx.lineWidth = 2.5;
+          rCtx.beginPath();
+          rCtx.moveTo(ballX, ballY);
+          rCtx.lineTo(totalX, totalY);
+          rCtx.stroke();
+          rCtx.setLineDash([]);
+
+          rCtx.fillStyle = '#ffca28';
+          rCtx.beginPath();
+          rCtx.arc(totalX, totalY, 5, 0, Math.PI * 2);
+          rCtx.fill();
+
+          document.getElementById('radar-summary').innerText =
+            `Carry: ${shot.carry} ${shot.unit} • Total: ${shot.total} ${shot.unit} • Speed: ${shot.speedMph} mph • Launch: ${shot.launchDeg}°`;
+        }
+      }
+
+      radarAnimId = requestAnimationFrame(renderFrame);
+    }
+
+    function updateCalibrationLabels() {
+      blanketWidthM = Math.max(0.5, parseFloat(document.getElementById('inp-width').value) || 2.0);
+      blanketHeightM = Math.max(0.5, parseFloat(document.getElementById('inp-height').value) || 2.0);
+      teeDistM = Math.max(0.5, parseFloat(document.getElementById('inp-dist').value) || 2.5);
+      document.getElementById('cal-badge').innerText = `BLANKET: ${blanketWidthM.toFixed(1)}m × ${blanketHeightM.toFixed(1)}m`;
+    }
+
+    ['inp-width', 'inp-height', 'inp-dist'].forEach(id => {
+      document.getElementById(id).addEventListener('input', updateCalibrationLabels);
+    });
+
+    // Reset Shot & Telemetry (Works from both Camera and Radar windows)
+    function resetAllTelemetry() {
+      if (radarAnimId) cancelAnimationFrame(radarAnimId);
+      lastShotData = null;
+      lastImpactPoint = null;
+      calmFrames = 0;
+
+      const unitStr = useMeters ? 'm' : 'yds';
+      document.getElementById('val-carry').innerText = '0';
+      document.getElementById('val-total').innerText = '0';
+      document.getElementById('val-speed').innerText = '0';
+      document.getElementById('val-launch').innerText = '0°';
+      document.getElementById('radar-live-dist').innerText = `0 ${unitStr}`;
+      document.getElementById('radar-summary').innerText = 'Waiting for real ball impact on blanket...';
+      rippleBar.style.width = '0%';
+      rippleText.innerText = '0%';
+      drawEmptyRadarGrid();
+    }
+
+    // Button Bindings
+    document.getElementById('btn-start').onclick = () => startSystem(false);
+    document.getElementById('btn-torch').onclick = toggleTorch;
+
+    document.getElementById('btn-arm').onclick = (e) => {
+      systemArmed = !systemArmed;
+      e.target.innerText = systemArmed ? '🛡️ Armed: ON' : '⏸️ Armed: OFF';
+      e.target.classList.toggle('armed-btn', systemArmed);
+      e.target.classList.toggle('disarmed-btn', !systemArmed);
+      calmFrames = 0;
+    };
+
+    document.getElementById('btn-sens').onclick = (e) => {
+      sensIdx = (sensIdx + 1) % SENS_PRESETS.length;
+      e.target.innerText = `🎚️ Trigger: ${SENS_PRESETS[sensIdx].label}`;
+      calmFrames = 0;
+    };
+
+    document.getElementById('btn-cal').onclick = (e) => {
+      isCalibrating = !isCalibrating;
+      document.getElementById('cal-panel').classList.toggle('open', isCalibrating);
+      e.target.innerText = isCalibrating ? '✅ Done Cal' : '📐 Calibrate Size';
+      e.target.classList.toggle('cal-active', isCalibrating);
+      prevGrayFrame = null;
+      calmFrames = 0;
+    };
+
+    document.getElementById('btn-lens').onclick = async () => {
+      if (rearCameras.length === 0) await detectBestRearCameras();
+      if (rearCameras.length > 0) {
+        currentCamIdx = (currentCamIdx + 1) % rearCameras.length;
+        startSystem(true);
+      }
+    };
+
+    document.getElementById('btn-unit').onclick = (e) => {
+      useMeters = !useMeters;
+      e.target.innerText = `📏 Unit: ${useMeters ? 'Meters' : 'Yds'}`;
+      if (lastShotData) {
+        triggerShotResult(lastShotData.speedMph, lastShotData.launchDeg, lastShotData.sideDeg);
+      } else {
+        drawEmptyRadarGrid();
+      }
+    };
+
+    function runTestShot() {
+      const simSpeed = Math.floor(122 + Math.random() * 38);
+      const simLaunch = Math.floor(11 + Math.random() * 8);
+      const simSide = Math.floor(-6 + Math.random() * 13);
+      triggerShotResult(simSpeed, simLaunch, simSide);
+    }
+
+    document.getElementById('btn-test-cam').onclick = runTestShot;
+    document.getElementById('btn-test-radar').onclick = runTestShot;
+
+    document.getElementById('btn-replay').onclick = () => {
+      if (lastShotData) animateLiveRadar(lastShotData);
+      else runTestShot();
+    };
+
+    document.getElementById('btn-clear').onclick = resetAllTelemetry;
+
+    // Reset button on Radar window clears telemetry and returns to Blanket Camera ready for the next hit
+    document.getElementById('btn-reset-radar').onclick = () => {
+      resetAllTelemetry();
+      switchToCamTab();
+    };
+
+    // Tab Navigation
+    const tabCam = document.getElementById('tab-cam');
+    const tabRad = document.getElementById('tab-rad');
+    const viewCam = document.getElementById('camera-view');
+    const viewRad = document.getElementById('radar-view');
+
+    function switchToCamTab() {
+      tabCam.classList.add('active');
+      tabRad.classList.remove('active');
+      viewCam.style.display = 'block';
+      viewRad.style.display = 'none';
+      calmFrames = 0;
+    }
+
+    function popUpRadarWindow() {
+      tabRad.classList.add('active');
+      tabCam.classList.remove('active');
+      viewCam.style.display = 'none';
+      viewRad.style.display = 'block';
+    }
+
+    tabCam.onclick = switchToCamTab;
+    tabRad.onclick = () => {
+      popUpRadarWindow();
+      if (!lastShotData) drawEmptyRadarGrid();
+    };
+
+    // Draw initial radar grid
+    drawEmptyRadarGrid();
+  </script>
+</body>
+</html>
