@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YardLaunch — AI Golf Launch Monitor</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --panel: #111827;
+      --border: #1f2937;
+      --accent: #22c55e;
+      --accent-glow: rgba(34, 197, 94, 0.35);
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); display: flex; flex-direction: column; min-height: 100vh; }
+
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .logo {
+      background: var(--accent); color: #052e16; font-weight: 800;
+      padding: 6px 10px; border-radius: 8px; font-size: 1rem;
+    }
+    .subtitle { font-size: 0.78rem; color: var(--muted); }
+    .badge {
+      background: #1e293b; border: 1px solid var(--border); padding: 6px 12px;
+      border-radius: 999px; font-weight: 700; font-size: 0.85rem; color: var(--accent);
+    }
+
+    main {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
+      padding: 16px; flex: 1; max-width: 1400px; width: 100%; margin: 0 auto;
+    }
+    @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .card-header { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; color: var(--muted); }
+
+    .viewport {
+      position: relative; width: 100%; aspect-ratio: 16 / 10; background: #030712;
+      border-radius: 10px; overflow: hidden; border: 1px solid var(--border);
+    }
+    video, canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+    .meters {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 0.78rem;
+    }
+    .meter-box { background: #0b1120; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); }
+    .bar-bg { height: 6px; background: #1f2937; border-radius: 4px; margin-top: 6px; overflow: hidden; }
+    .bar-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.05s linear; }
+
+    .telemetry {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+    }
+    .stat {
+      background: #0b1120; border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px; text-align: center;
+    }
+    .stat-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; }
+    .stat-val { font-size: 1.2rem; font-weight: 800; margin-top: 4px; color: #fff; }
+
+    .controls {
+      display: flex; flex-wrap: wrap; gap: 10px; justify-content: center;
+      padding: 14px; background: var(--panel); border-top: 1px solid var(--border);
+    }
+    button, select, input {
+      background: #1e293b; color: #fff; border: 1px solid #334155;
+      padding: 10px 16px; border-radius: 10px; font-weight: 600; cursor: pointer; font-size: 0.9rem;
+    }
+    button:hover { background: #334155; }
+    button.primary { background: var(--accent); color: #052e16; border-color: var(--accent); }
+    button.primary:hover { filter: brightness(1.08); }
+
+    .settings-row {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+      font-size: 0.85rem; color: var(--muted);
+    }
+    .settings-row label { display: flex; align-items: center; gap: 6px; }
+    .settings-row input[type="number"] { width: 85px; padding: 6px 8px; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <div class="logo">YL</div>
+      <div>
+        <div style="font-weight:800; font-size:1.1rem;">Yard Launch</div>
+        <div class="subtitle">Impact Vision &amp; Acoustic Fusion • 350m Radar</div>
+      </div>
+    </div>
+    <div class="badge" id="shotCounter">0 SHOTS</div>
+  </header>
+
+  <main>
+    <!-- LEFT: Impact Vision Camera + Hitting Box -->
+    <div class="card">
+      <div class="card-header">
+        <span id="statusText">Tap "Start Camera" &amp; place ball in green box</span>
+        <span id="fusionStatus" style="color:#22c55e; font-weight:700;">ARMED</span>
+      </div>
+
+      <div class="viewport">
+        <video id="cameraFeed" playsinline muted></video>
+        <canvas id="overlayCanvas" width="640" height="400"></canvas>
+      </div>
+
+      <div class="meters">
+        <div class="meter-box">
+          <div style="display:flex; justify-content:space-between;">
+            <span>Zone Visual Impact</span>
+            <span id="visualPct">0%</span>
+          </div>
+          <div class="bar-bg"><div class="bar-fill" id="visualBar"></div></div>
+        </div>
+        <div class="meter-box">
+          <div style="display:flex; justify-content:space-between;">
+            <span>Club-Ball Crack (2–8kHz)</span>
+            <span id="audioLevel">0</span>
+          </div>
+          <div class="bar-bg"><div class="bar-fill" id="audioBar"></div></div>
+        </div>
+      </div>
+
+      <div class="settings-row">
+        <label>Club:
+          <select id="clubSelect">
+            <option value="200">DR • Driver (200 km/h)</option>
+            <option value="180">3W • 3 Wood (180 km/h)</option>
+            <option value="155">7I • 7 Iron (155 km/h)</option>
+            <option value="125">PW • Pitching Wedge (125 km/h)</option>
+          </select>
+        </label>
+        <label>Sound Sensitivity:
+          <input type="number" id="soundThresholdInput" value="125" min="50" max="250" />
+        </label>
+      </div>
+    </div>
+
+    <!-- RIGHT: 350m Live Radar & Shot Telemetry -->
+    <div class="card">
+      <div class="card-header">
+        <span>350m Range Radar</span>
+        <span>Target Pin: <strong style="color:#fff;">150 m</strong></span>
+      </div>
+
+      <div class="viewport">
+        <canvas id="radarCanvas" width="640" height="400"></canvas>
+      </div>
+
+      <div class="telemetry">
+        <div class="stat">
+          <div class="stat-label">Carry</div>
+          <div class="stat-val" id="carryVal">-- m</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Launch</div>
+          <div class="stat-val" id="launchVal">-- °</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Offline</div>
+          <div class="stat-val" id="offlineVal">-- m</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Ball Speed</div>
+          <div class="stat-val" id="speedVal">200 km/h</div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div class="controls">
+    <button class="primary" id="startBtn">📷 Start Camera &amp; Mic</button>
+    <button id="testShotBtn">⚡ Test Shot</button>
+    <button id="resetBtn">✕ Reset</button>
+  </div>
+
+  <!-- COMBINED SINGLE SCRIPT -->
+  <script>
+    // ==========================================
+    // 1. STATE & DOM REFERENCES
+    // ==========================================
+    let audioCtx = null;
+    let analyser = null;
+    let microphone = null;
+    let dataArray = null;
+    let lastAudioPeakTime = 0;
+
+    let prevZoneFrame = null;
+    let shotCooldown = false;
+    let isRunning = false;
+    let shotCount = 0;
+
+    // Radar animation state
+    let activeBall = null;
+    let ballTrail = [];
+
+    const video = document.getElementById('cameraFeed');
+    const overlayCanvas = document.getElementById('overlayCanvas');
+    const overlayCtx = overlayCanvas.getContext('2d', { willReadFrequently: true });
+
+    const radarCanvas = document.getElementById('radarCanvas');
+    const radarCtx = radarCanvas.getContext('2d');
+
+    const startBtn = document.getElementById('startBtn');
+    const testShotBtn = document.getElementById('testShotBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const clubSelect = document.getElementById('clubSelect');
+    const soundThresholdInput = document.getElementById('soundThresholdInput');
+
+    const statusText = document.getElementById('statusText');
+    const fusionStatus = document.getElementById('fusionStatus');
+    const shotCounter = document.getElementById('shotCounter');
+    const visualBar = document.getElementById('visualBar');
+    const visualPct = document.getElementById('visualPct');
+    const audioBar = document.getElementById('audioBar');
+    const audioLevel = document.getElementById('audioLevel');
+
+    // ==========================================
+    // 2. CAMERA & MICROPHONE INITIALIZATION
+    // ==========================================
+    async function startCameraAndAudio() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
+          }
+        });
+
+        video.srcObject = stream;
+        await video.play();
+
+        // Setup Web Audio API for club-ball impact sound
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 512;
+        microphone = audioCtx.createMediaStreamSource(stream);
+        microphone.connect(analyser);
+        dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+        isRunning = true;
+        startBtn.textContent = '✅ Camera & Mic Active';
+        statusText.textContent = 'Place golf ball inside the green target box';
+        requestAnimationFrame(processFrameAndAudio);
+      } catch (err) {
+        console.error('Camera/Mic Error:', err);
+        alert('Please allow both Camera and Microphone permissions for Impact Detection.');
+      }
+    }
+
+    // ==========================================
+    // 3. CLUB-TO-BALL IMPACT SOUND DETECTION
+    // ==========================================
+    function detectImpactSound() {
+      if (!analyser) return false;
+      analyser.getByteFrequencyData(dataArray);
+
+      // Focus on higher frequency bins (2 kHz - 8 kHz) where the "crack" of impact occurs
+      let highFreqEnergy = 0;
+      const startBin = Math.floor(dataArray.length * 0.25);
+      const endBin = Math.floor(dataArray.length * 0.75);
+
+      for (let i = startBin; i < endBin; i++) {
+        highFreqEnergy += dataArray[i];
+      }
+      const avgHighEnergy = highFreqEnergy / (endBin - startBin);
+
+      // Update UI Audio Meter
+      const clampedPct = Math.min(100, Math.round((avgHighEnergy / 200) * 100));
+      audioBar.style.width = clampedPct + '%';
+      audioLevel.textContent = Math.round(avgHighEnergy);
+
+      const soundThreshold = Number(soundThresholdInput.value) || 125;
+      const now = performance.now();
+
+      if (avgHighEnergy > soundThreshold) {
+        lastAudioPeakTime = now;
+        return true;
+      }
+
+      // 120ms sync window between sound reaching mic and camera frame processing
+      return (now - lastAudioPeakTime) < 120;
+    }
+
+    // ==========================================
+    // 4. HITTING-BOX VISUAL + AUDIO FUSION LOOP
+    // ==========================================
+    function processFrameAndAudio() {
+      if (!isRunning) return;
+
+      if (video.readyState === video.HAVE_ENOUGH_DATA) {
+        overlayCtx.drawImage(video, 0, 0, overlayCanvas.width, overlayCanvas.height);
+
+        // Define tight Hitting Zone box around the ball (center-bottom area)
+        const boxSize = Math.min(overlayCanvas.width, overlayCanvas.height) * 0.24;
+        const boxX = (overlayCanvas.width - boxSize) / 2;
+        const boxY = (overlayCanvas.height - boxSize) * 0.65;
+
+        // Draw target box
+        overlayCtx.strokeStyle = shotCooldown ? '#ef4444' : '#22c55e';
+        overlayCtx.lineWidth = 3;
+        overlayCtx.strokeRect(boxX, boxY, boxSize, boxSize);
+
+        // Analyze pixel movement ONLY inside the Hitting Zone
+        const currentZone = overlayCtx.getImageData(boxX, boxY, boxSize, boxSize).data;
+        let fastPixels = 0;
+
+        const audioClubImpact = detectImpactSound();
+
+        if (prevZoneFrame && !shotCooldown) {
+          for (let i = 0; i < currentZone.length; i += 16) {
+            const diff = Math.abs(currentZone[i] - prevZoneFrame[i]) +
+                         Math.abs(currentZone[i + 1] - prevZoneFrame[i + 1]) +
+                         Math.abs(currentZone[i + 2] - prevZoneFrame[i + 2]);
+            if (diff > 90) fastPixels++;
+          }
+
+          const totalSampled = currentZone.length / 16;
+          const motionRatio = fastPixels / totalSampled;
+
+          // Update UI Visual Meter
+          const pct = Math.min(100, Math.round(motionRatio * 100));
+          visualBar.style.width = pct + '%';
+          visualPct.textContent = pct + '%';
+
+          // FUSION TRIGGER: Require fast club/ball visual blur + high-frequency impact sound
+          const visualClubImpact = motionRatio > 0.12 && motionRatio < 0.70;
+
+          if (visualClubImpact && audioClubImpact) {
+            triggerGolfShot();
+          }
+        }
+
+        prevZoneFrame = currentZone;
+      }
+
+      requestAnimationFrame(processFrameAndAudio);
+    }
+
+    // ==========================================
+    // 5. RADAR ANIMATION & SHOT SIMULATION
+    // ==========================================
+    function triggerGolfShot() {
+      shotCooldown = true;
+      fusionStatus.textContent = 'IMPACT DETECTED!';
+      fusionStatus.style.color = '#ef4444';
+
+      shotCount++;
+      shotCounter.textContent = `${shotCount} SHOT${shotCount === 1 ? '' : 'S'}`;
+
+      const baseSpeed = Number(clubSelect.value);
+      const speedVariation = (Math.random() * 10) - 5;
+      const ballSpeed = Math.round(baseSpeed + speedVariation);
+
+      // Realistic carry & launch estimation
+      const launchAngle = baseSpeed >= 180 ? (11 + Math.random() * 4).toFixed(1) : (16 + Math.random() * 6).toFixed(1);
+      const carryMeters = Math.round((ballSpeed * 1.18) + (Math.random() * 12 - 6));
+      const offlineMeters = Math.round((Math.random() * 24) - 12);
+
+      document.getElementById('carryVal').textContent = `${carryMeters} m`;
+      document.getElementById('launchVal').textContent = `${launchAngle} °`;
+      document.getElementById('offlineVal').textContent = `${offlineMeters > 0 ? '+' : ''}${offlineMeters} m`;
+      document.getElementById('speedVal').textContent = `${ballSpeed} km/h`;
+
+      // Launch animated ball on radar
+      ballTrail = [];
+      activeBall = {
+        progress: 0,
+        targetCarry: Math.min(350, carryMeters),
+        targetOffline: offlineMeters
+      };
+
+      // Cooldown prevents double-triggers during follow-through
+      setTimeout(() => {
+        shotCooldown = false;
+        prevZoneFrame = null;
+        fusionStatus.textContent = 'ARMED';
+        fusionStatus.style.color = '#22c55e';
+      }, 2500);
+    }
+
+    function drawRadar() {
+      const w = radarCanvas.width;
+      const h = radarCanvas.height;
+      const originX = w / 2;
+      const originY = h - 24;
+      const maxRange = 350;
+      const pxPerMeter = (h - 48) / maxRange;
+
+      radarCtx.clearRect(0, 0, w, h);
+
+      // Background radial gradient
+      const grad = radarCtx.createRadialGradient(originX, originY, 10, originX, originY, h);
+      grad.addColorStop(0, '#064e3b');
+      grad.addColorStop(1, '#020617');
+      radarCtx.fillStyle = grad;
+      radarCtx.fillRect(0, 0, w, h);
+
+      // Distance rings (50m increments up to 350m)
+      radarCtx.strokeStyle = 'rgba(34, 197, 94, 0.25)';
+      radarCtx.fillStyle = 'rgba(156, 163, 175, 0.8)';
+      radarCtx.font = '11px system-ui';
+      radarCtx.lineWidth = 1;
+
+      for (let dist = 50; dist <= 350; dist += 50) {
+        const r = dist * pxPerMeter;
+        radarCtx.beginPath();
+        radarCtx.arc(originX, originY, r, Math.PI, 2 * Math.PI);
+        radarCtx.stroke();
+        radarCtx.fillText(`${dist}m`, originX + 6, originY - r + 12);
+      }
+
+      // Center line
+      radarCtx.beginPath();
+      radarCtx.moveTo(originX, originY);
+      radarCtx.lineTo(originX, 20);
+      radarCtx.stroke();
+
+      // Target Pin at 150m
+      const pinY = originY - (150 * pxPerMeter);
+      radarCtx.fillStyle = '#facc15';
+      radarCtx.beginPath();
+      radarCtx.arc(originX, pinY, 5, 0, Math.PI * 2);
+      radarCtx.fill();
+      radarCtx.fillText('🎯 150m', originX + 10, pinY + 4);
+
+      // Animate active golf ball flight
+      if (activeBall) {
+        activeBall.progress += 0.025;
+        const t = Math.min(1, activeBall.progress);
+        // Ease-out flight curve
+        const ease = 1 - Math.pow(1 - t, 2);
+
+        const curDist = activeBall.targetCarry * ease;
+        const curOffline = activeBall.targetOffline * ease;
+
+        const bx = originX + (curOffline * pxPerMeter * 1.6);
+        const by = originY - (curDist * pxPerMeter);
+
+        ballTrail.push({ x: bx, y: by });
+
+        // Draw tracer line
+        if (ballTrail.length > 1) {
+          radarCtx.strokeStyle = '#38bdf8';
+          radarCtx.lineWidth = 3;
+          radarCtx.beginPath();
+          radarCtx.moveTo(ballTrail[0].x, ballTrail[0].y);
+          for (let p of ballTrail) radarCtx.lineTo(p.x, p.y);
+          radarCtx.stroke();
+        }
+
+        // Draw golf ball dot
+        radarCtx.fillStyle = '#ffffff';
+        radarCtx.beginPath();
+        radarCtx.arc(bx, by, 5, 0, Math.PI * 2);
+        radarCtx.fill();
+
+        if (t >= 1) activeBall = null;
+      } else if (ballTrail.length > 1) {
+        // Keep final resting tracer visible
+        radarCtx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+        radarCtx.lineWidth = 3;
+        radarCtx.beginPath();
+        radarCtx.moveTo(ballTrail[0].x, ballTrail[0].y);
+        for (let p of ballTrail) radarCtx.lineTo(p.x, p.y);
+        radarCtx.stroke();
+
+        const last = ballTrail[ballTrail.length - 1];
+        radarCtx.fillStyle = '#ffffff';
+        radarCtx.beginPath();
+        radarCtx.arc(last.x, last.y, 5, 0, Math.PI * 2);
+        radarCtx.fill();
+      }
+
+      requestAnimationFrame(drawRadar);
+    }
+
+    // ==========================================
+    // 6. EVENT LISTENERS
+    // ==========================================
+    startBtn.addEventListener('click', startCameraAndAudio);
+    testShotBtn.addEventListener('click', () => {
+      if (!shotCooldown) triggerGolfShot();
+    });
+    clubSelect.addEventListener('change', () => {
+      document.getElementById('speedVal').textContent = `${clubSelect.value} km/h`;
+    });
+    resetBtn.addEventListener('click', () => {
+      shotCount = 0;
+      activeBall = null;
+      ballTrail = [];
+      shotCounter.textContent = '0 SHOTS';
+      document.getElementById('carryVal').textContent = '-- m';
+      document.getElementById('launchVal').textContent = '-- °';
+      document.getElementById('offlineVal').textContent = '-- m';
+    });
+
+    // Start radar loop immediately
+    requestAnimationFrame(drawRadar);
+  </script>
+</body>
+</html>
