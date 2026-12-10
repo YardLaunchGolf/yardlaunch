@@ -1,209 +1,1319 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>YardLaunch — AI Golf Launch Monitor</title>
-<style>
-:root {
---bg: #0b0f17;
---panel: #131a26;
---panel-2: #1b2434;
---border: #283449;
---text: #f1f5f9;
---muted: #94a3b8;
---accent: #10b981;
---danger: #ef4444;
---gold: #f59e0b;
-}
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>YardLaunch — AI Golf Launch Monitor</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0b1320" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <style>
+    :root {
+      --bg: #0b1320;
+      --panel: #111c2e;
+      --panel-light: #182740;
+      --border: #253858;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #22c55e;
+      --accent-hover: #16a34a;
+      --blue: #38bdf8;
+      --amber: #f59e0b;
+      --danger: #ef4444;
+    }
 
-* { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden; }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
 
-header {
-display: flex; align-items: center; justify-content: space-between;
-padding: 12px 16px; background: var(--panel); border-bottom: 1px solid var(--border);
-}
-.brand { display: flex; align-items: center; gap: 10px; }
-.logo {
-width: 34px; height: 34px; border-radius: 8px; background: var(--accent);
-color: #04130d; font-weight: 800; display: grid; place-items: center; font-size: 15px;
-}
-.brand-text h1 { font-size: 16px; font-weight: 700; line-height: 1.1; }
-.brand-text span { font-size: 11px; color: var(--accent); font-weight: 600; }
-.shot-badge {
-background: var(--panel-2); border: 1px solid var(--border);
-padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--accent);
-}
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
 
-main { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 12px; max-width: 900px; width: 100%; margin: 0 auto; }
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
 
-.viewport-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-@media (max-width: 680px) { .viewport-grid { grid-template-columns: 1fr; } }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
 
-.card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; position: relative; }
+    .logo-badge {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #22c55e, #0ea5e9);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 14px;
+      color: #06101c;
+    }
 
-.camera-box { aspect-ratio: 16/10; background: #05080d; display: flex; align-items: center; justify-content: center; position: relative; }
-video { width: 100%; height: 100%; object-fit: cover; display: none; }
-.cam-overlay {
-position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-text-align: center; padding: 16px; pointer-events: none;
-}
-.target-zone {
-width: 120px; height: 120px; border: 2px dashed rgba(16, 185, 129, 0.7);
-border-radius: 16px; margin-bottom: 10px; transition: 0.15s;
-}
-.target-zone.flash { border-color: #fff; background: rgba(16, 185, 129, 0.35); transform: scale(1.08); }
-.cam-status { font-size: 13px; color: var(--muted); background: rgba(11, 15, 23, 0.75); padding: 4px 10px; border-radius: 6px; }
+    .brand h1 {
+      font-size: 17px;
+      font-weight: 700;
+      line-height: 1.1;
+    }
 
-.radar-box { aspect-ratio: 16/10; background: #081210; position: relative; touch-action: none; }
-canvas#radarCanvas { width: 100%; height: 100%; display: block; cursor: grab; }
-canvas#radarCanvas:active { cursor: grabbing; }
-.radar-hint {
-position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
-background: rgba(11, 15, 23, 0.8); border: 1px solid var(--border);
-font-size: 11px; color: var(--muted); padding: 3px 10px; border-radius: 999px; pointer-events: none; white-space: nowrap;
-}
+    .brand p {
+      font-size: 11px;
+      color: var(--muted);
+    }
 
-.selectors-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-@media (max-width: 520px) { .selectors-row { grid-template-columns: 1fr; } }
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
 
-.selector-btn {
-background: var(--panel); border: 1px solid var(--border); color: var(--text);
-padding: 12px 14px; border-radius: 12px; display: flex; align-items: center; justify-content: space-between;
-font-size: 14px; font-weight: 600; cursor: pointer;
-}
-.selector-btn:hover { border-color: var(--accent); }
+    .pill-group {
+      display: flex;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+    }
 
-.mode-pills {
-display: grid; grid-template-columns: repeat(3, 1fr); background: var(--panel);
-border: 1px solid var(--border); border-radius: 12px; padding: 4px; gap: 4px;
-}
-.mode-pill {
-background: transparent; border: none; color: var(--muted); font-size: 12px; font-weight: 600;
-padding: 8px 4px; border-radius: 8px; cursor: pointer; transition: 0.15s;
-}
-.mode-pill.active { background: var(--accent); color: #04130d; font-weight: 700; }
+    .pill-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 6px;
+      cursor: pointer;
+    }
 
-.metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-@media (max-width: 520px) { .metrics-grid { grid-template-columns: repeat(2, 1fr); } }
+    .pill-btn.active {
+      background: var(--panel-light);
+      color: var(--text);
+    }
 
-.metric-card {
-background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px;
-display: flex; flex-direction: column; gap: 4px;
-}
-.metric-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
-.metric-val { font-size: 22px; font-weight: 800; color: var(--text); }
-.metric-val span { font-size: 13px; font-weight: 600; color: var(--accent); }
+    .shot-counter {
+      background: rgba(34, 197, 94, 0.15);
+      border: 1px solid rgba(34, 197, 94, 0.4);
+      color: var(--accent);
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+    }
 
-.pin-banner {
-display: none; align-items: center; justify-content: space-between;
-background: rgba(16, 185, 129, 0.12); border: 1px solid var(--accent);
-padding: 10px 14px; border-radius: 12px; font-size: 13px;
-}
-.pin-banner.visible { display: flex; }
-.pin-banner strong { color: var(--accent); font-size: 15px; }
+    main {
+      width: 100%;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+    }
 
-.toolbar {
-display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center;
-background: var(--panel); border: 1px solid var(--border); padding: 10px; border-radius: 14px;
-}
-.btn {
-background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
-padding: 10px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer;
-display: inline-flex; align-items: center; gap: 6px;
-}
-.btn:hover { border-color: var(--accent); }
-.btn-primary { background: var(--accent); color: #04130d; border-color: var(--accent); font-weight: 700; }
-.btn-primary.active { background: var(--danger); border-color: var(--danger); color: #fff; }
-.btn-sim { border-color: var(--gold); color: var(--gold); }
+    .stage-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
 
-.modal-backdrop {
-position: fixed; inset: 0; background: rgba(0, 0, 0, 0.75); display: none;
-align-items: center; justify-content: center; padding: 16px; z-index: 50;
-}
-.modal-backdrop.open { display: flex; }
-.modal {
-background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
-width: 100%; max-width: 440px; max-height: 85vh; overflow-y: auto; padding: 18px;
-}
-.modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-.modal-header h2 { font-size: 16px; font-weight: 700; }
-.close-btn { background: none; border: none; color: var(--muted); font-size: 20px; cursor: pointer; }
+    body.mobile-mode .stage-grid {
+      grid-template-columns: 1fr;
+    }
 
-.setting-group { margin-bottom: 14px; }
-.setting-group label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
-.setting-group small { display: block; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+    @media (max-width: 820px) {
+      .stage-grid {
+        grid-template-columns: 1fr;
+      }
+    }
 
-.toggle-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.toggle-opt {
-background: var(--panel-2); border: 1px solid var(--border); color: var(--muted);
-padding: 9px; border-radius: 8px; font-weight: 700; font-size: 12px; cursor: pointer;
-}
-.toggle-opt.active { background: var(--accent); color: #04130d; border-color: var(--accent); }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
 
-input[type="number"], select {
-width: 100%; background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
-padding: 10px; border-radius: 8px; font-size: 14px;
-}
+    .viewport-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      min-height: 230px;
+      background: #070d17;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
 
-.club-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-.club-item {
-background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
-padding: 10px; border-radius: 10px; text-align: left; cursor: pointer; font-size: 13px; font-weight: 600;
-}
-.club-item.active { border-color: var(--accent); background: rgba(16, 185, 129, 0.15); }
-.club-item span { display: block; font-size: 11px; color: var(--muted); font-weight: 400; }
+    body.mobile-mode .viewport-box {
+      aspect-ratio: 16 / 9;
+      min-height: 200px;
+    }
 
-.history-list { display: flex; flex-direction: column; gap: 8px; }
-.history-row {
-background: var(--panel-2); padding: 10px; border-radius: 8px; font-size: 12px;
-display: flex; justify-content: space-between; align-items: center;
-}
-</style>
+    video#cameraFeed {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: none;
+    }
+
+    canvas#motionCanvas {
+      display: none;
+    }
+
+    .reticle-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      gap: 10px;
+      padding: 12px;
+      text-align: center;
+    }
+
+    .reticle-box {
+      width: 96px;
+      height: 96px;
+      border: 2px dashed var(--accent);
+      border-radius: 16px;
+      box-shadow: 0 0 0 9999px rgba(7, 13, 23, 0.35);
+      transition: border-color 0.2s, transform 0.15s;
+    }
+
+    .reticle-box.triggered {
+      border-color: var(--amber);
+      border-style: solid;
+      transform: scale(1.08);
+    }
+
+    .reticle-hint {
+      background: rgba(11, 19, 32, 0.85);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      color: var(--text);
+    }
+
+    canvas#radarCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    .radar-badge {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(11, 19, 32, 0.85);
+      border: 1px solid var(--border);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      color: var(--text);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    .selector-bar {
+      display: grid;
+      grid-template-columns: 1fr 1.4fr;
+      gap: 12px;
+    }
+
+    @media (max-width: 720px) {
+      .selector-bar {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .club-trigger {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+    }
+
+    .club-trigger:hover {
+      border-color: var(--accent);
+    }
+
+    .mode-tabs {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+    }
+
+    .mode-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 9px 8px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .mode-btn.active {
+      background: var(--accent);
+      color: #05130a;
+    }
+
+    .target-strip {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+    }
+
+    .target-strip strong {
+      color: var(--accent);
+    }
+
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    @media (max-width: 640px) {
+      .telemetry-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .metric-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .metric-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .metric-value {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .action-bar {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      padding-bottom: 12px;
+    }
+
+    @media (max-width: 820px) {
+      .action-bar {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    @media (max-width: 440px) {
+      .action-bar {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .action-btn {
+      background: var(--panel-light);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 12px 10px;
+      border-radius: 11px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-align: center;
+    }
+
+    .action-btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #05130a;
+    }
+
+    .action-btn.primary.active-cam {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #fff;
+    }
+
+    .action-btn.test {
+      background: #0284c7;
+      border-color: #0ea5e9;
+      color: #fff;
+    }
+
+    .action-btn.danger {
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.4);
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 8, 16, 0.82);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      width: 100%;
+      max-width: 480px;
+      max-height: 85vh;
+      overflow-y: auto;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+
+    .modal-header h2 {
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .close-btn {
+      background: var(--panel-light);
+      border: 1px solid var(--border);
+      color: var(--text);
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      font-size: 18px;
+      cursor: pointer;
+    }
+
+    .club-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .club-item {
+      background: var(--panel-light);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 8px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .club-item.selected {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #05130a;
+    }
+
+    .setting-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .setting-row label {
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .setting-row small {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .setting-row select,
+    .setting-row input {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+
+    .toggle-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .toggle-opt {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 9px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .toggle-opt.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #05130a;
+    }
+
+    table.history-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    table.history-table th,
+    table.history-table td {
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+
+    table.history-table th {
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    footer {
+      text-align: center;
+      padding: 12px;
+      font-size: 11px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+    }
+
+    footer a {
+      color: var(--blue);
+      text-decoration: none;
+    }
+  </style>
 </head>
 <body>
 
-<header>
-<div class="brand">
-<div class="logo">YL</div>
-<div class="brand-text">
-<h1>Yard Launch</h1>
-<span>Impact Vision • 350m Radar</span>
-</div>
-</div>
-<div class="shot-badge" id="shotCountBadge">0 SHOTS</div>
-</header>
+  <header>
+    <div class="brand">
+      <div class="logo-badge">YL</div>
+      <div>
+        <h1>Yard Launch</h1>
+        <p>Impact Vision &bull; 350m Radar</p>
+      </div>
+    </div>
 
-<main>
-<div class="viewport-grid">
-<div class="card camera-box">
-<video id="cameraFeed" autoplay playsinline muted></video>
-<canvas id="motionCanvas" width="160" height="100" style="display:none;"></canvas>
-<div class="cam-overlay">
-<div class="target-zone" id="targetZone"></div>
-<div class="cam-status" id="camStatus">Tap "Start Camera" & aim at blanket</div>
-</div>
-</div>
+    <div class="header-controls">
+      <div class="pill-group">
+        <button class="pill-btn active" id="btnDesktopView" onclick="setLayout('desktop')">&#128187; Desktop</button>
+        <button class="pill-btn" id="btnMobileView" onclick="setLayout('mobile')">&#128241; Mobile</button>
+      </div>
+      <div class="shot-counter" id="shotCounterBadge">0 SHOTS</div>
+    </div>
+  </header>
 
-<div class="card radar-box">
-<canvas id="radarCanvas"></canvas>
-<div class="radar-hint" id="radarHint">Free Practice • Max Range 350 m</div>
-</div>
-</div>
+  <main>
+    <!-- Dual Viewport: Camera & 350m Radar -->
+    <div class="stage-grid">
+      <!-- Camera Panel -->
+      <div class="card">
+        <div class="viewport-box">
+          <video id="cameraFeed" autoplay playsinline muted></video>
+          <canvas id="motionCanvas" width="160" height="120"></canvas>
+          <div class="reticle-overlay">
+            <div class="reticle-box" id="reticleBox"></div>
+            <div class="reticle-hint" id="cameraStatusText">Tap "Start Camera" &amp; aim at blanket</div>
+          </div>
+        </div>
+      </div>
 
-<div class="selectors-row">
-<button class="selector-btn" id="openClubModalBtn">
-<span id="selectedClubLabel">🏌 DR • Driver</span>
-<span>▾</span>
-</button>
+      <!-- 350m Radar Panel -->
+      <div class="card">
+        <div class="viewport-box">
+          <canvas id="radarCanvas" width="600" height="380"></canvas>
+          <div class="radar-badge" id="radarModeBadge">Free Practice &bull; Max Range 350 m</div>
+        </div>
+      </div>
+    </div>
 
-<div class="mode-pills">
-<button class="mode-pill active" data-mode="free">Free Practice</button>
-<button class="mode-pill" data-mode="random">Random Green</button>
-<button class="mode-pill" data-mode="drag">Drag Green</button>
-</div>
-</div>
+    <!-- Club & Practice Mode Controls -->
+    <div class="selector-bar">
+      <button class="club-trigger" onclick="openModal('clubModal')">
+        <span id="selectedClubLabel">&#9971; DR &bull; Driver</span>
+        <span>&#9662;</span>
+      </button>
 
-<div class="pin-banner" id="pinBanner">
-<span>🎯 Target Pin: <strong id="pinTargetText">150 m</strong></span>
+      <div class="mode-tabs">
+        <button class="mode-btn active" id="modeFree" onclick="setPracticeMode('free')">Free Practice</button>
+        <button class="mode-btn" id="modeRandom" onclick="setPracticeMode('random')">Random Green</button>
+        <button class="mode-btn" id="modeDrag" onclick="setPracticeMode('drag')">Drag Green</button>
+      </div>
+    </div>
+
+    <!-- Target Pin Info Strip -->
+    <div class="target-strip" id="targetStrip">
+      <span>&#127919; Target Pin: <strong id="targetPinVal">150 m</strong></span>
+      <span>Distance to Pin: <strong id="distToPinVal">--</strong></span>
+    </div>
+
+    <!-- 4 Telemetry Readout Cards -->
+    <div class="telemetry-grid">
+      <div class="metric-card">
+        <div class="metric-label">Carry</div>
+        <div class="metric-value" id="carryVal">-- m</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Launch</div>
+        <div class="metric-value" id="launchVal">-- &deg;</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Offline</div>
+        <div class="metric-value" id="offlineVal">-- m</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Ball Speed</div>
+        <div class="metric-value" id="speedVal">200 km/h</div>
+      </div>
+    </div>
+
+    <!-- 6 Action Buttons (Always Visible) -->
+    <div class="action-bar">
+      <button class="action-btn primary" id="btnStartCam" onclick="toggleCamera()">&#128247; Start Camera</button>
+      <button class="action-btn test" onclick="triggerTestShot()">&#9889; Test Shot</button>
+      <button class="action-btn" onclick="calibrateCamera()">&#127919; Calibrate</button>
+      <button class="action-btn" onclick="openModal('historyModal')">&#128202; History</button>
+      <button class="action-btn" onclick="openModal('settingsModal')">&#9881; Units &amp; Setup</button>
+      <button class="action-btn danger" onclick="resetSession()">&#10005; Reset</button>
+    </div>
+  </main>
+
+  <footer>
+    YardLaunch AI Golf Launch Monitor &bull; 100% On-Device Processing &bull; <a href="privacy.html">Privacy Policy</a>
+  </footer>
+
+  <!-- Modal 1: Club Selector (15 Clubs, No Putter) -->
+  <div class="modal-backdrop" id="clubModal" onclick="backdropClose(event, 'clubModal')">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2>Select Club (No Putter)</h2>
+        <button class="close-btn" onclick="closeModal('clubModal')">&times;</button>
+      </div>
+      <div class="club-grid" id="clubGrid"></div>
+    </div>
+  </div>
+
+  <!-- Modal 2: Session Shot History -->
+  <div class="modal-backdrop" id="historyModal" onclick="backdropClose(event, 'historyModal')">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2>Session Shot History</h2>
+        <button class="close-btn" onclick="closeModal('historyModal')">&times;</button>
+      </div>
+      <div id="historyContainer">
+        <p style="color: var(--muted); font-size: 13px;">No shots recorded yet.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 3: Display, Camera & Units Setup -->
+  <div class="modal-backdrop" id="settingsModal" onclick="backdropClose(event, 'settingsModal')">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2>Display, Camera &amp; Units</h2>
+        <button class="close-btn" onclick="closeModal('settingsModal')">&times;</button>
+      </div>
+
+      <div class="setting-row">
+        <label>Screen Layout Mode</label>
+        <small>Switch between full-screen Desktop and compact Mobile view</small>
+        <div class="toggle-pair">
+          <button class="toggle-opt active" id="optDesktop" onclick="setLayout('desktop')">&#128187; DESKTOP</button>
+          <button class="toggle-opt" id="optMobile" onclick="setLayout('mobile')">&#128241; MOBILE</button>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <label>Camera Source</label>
+        <small>Select internal or external USB webcam</small>
+        <select id="cameraSelect" onchange="switchCameraSource()">
+          <option value="">Auto / Default Camera</option>
+        </select>
+      </div>
+
+      <div class="setting-row">
+        <label>Speed Units</label>
+        <small>Toggle KM/H or MP/H</small>
+        <div class="toggle-pair">
+          <button class="toggle-opt active" id="optKmh" onclick="setSpeedUnit('kmh')">KM/H</button>
+          <button class="toggle-opt" id="optMph" onclick="setSpeedUnit('mph')">MP/H</button>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <label>Distance Units</label>
+        <small>Toggle Meters or Yards (Max 350m / 383yd)</small>
+        <div class="toggle-pair">
+          <button class="toggle-opt active" id="optMeters" onclick="setDistUnit('m')">METERS</button>
+          <button class="toggle-opt" id="optYards" onclick="setDistUnit('yd')">YARDS</button>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <label>Tee to Blanket Distance (m)</label>
+        <small>Measured in meters (default 3.0m)</small>
+        <input type="number" id="blanketDistInput" step="0.1" min="0.5" max="15" value="3.0" onchange="updateCalibrationSettings()" />
+      </div>
+
+      <div class="setting-row">
+        <label>Preset Ball Speed (km/h)</label>
+        <small>Base driver speed used when impact vision triggers</small>
+        <input type="number" id="presetSpeedInput" step="1" min="40" max="320" value="200" onchange="updateCalibrationSettings()" />
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 15 Clubs (No Putter)
+    const CLUBS = [
+      { code: "DR", name: "Driver", loft: 10.5, speedFactor: 1.00 },
+      { code: "3W", name: "3 Wood", loft: 15.0, speedFactor: 0.94 },
+      { code: "5W", name: "5 Wood", loft: 18.0, speedFactor: 0.90 },
+      { code: "3H", name: "3 Hybrid", loft: 19.0, speedFactor: 0.87 },
+      { code: "4H", name: "4 Hybrid", loft: 22.0, speedFactor: 0.84 },
+      { code: "4I", name: "4 Iron", loft: 23.0, speedFactor: 0.83 },
+      { code: "5I", name: "5 Iron", loft: 26.0, speedFactor: 0.80 },
+      { code: "6I", name: "6 Iron", loft: 29.0, speedFactor: 0.77 },
+      { code: "7I", name: "7 Iron", loft: 33.0, speedFactor: 0.74 },
+      { code: "8I", name: "8 Iron", loft: 37.0, speedFactor: 0.70 },
+      { code: "9I", name: "9 Iron", loft: 41.0, speedFactor: 0.66 },
+      { code: "PW", name: "Pitching Wedge", loft: 45.0, speedFactor: 0.62 },
+      { code: "GW", name: "Gap Wedge", loft: 50.0, speedFactor: 0.56 },
+      { code: "SW", name: "Sand Wedge", loft: 55.0, speedFactor: 0.50 },
+      { code: "LW", name: "Lob Wedge", loft: 60.0, speedFactor: 0.44 }
+    ];
+
+    const state = {
+      club: CLUBS[0],
+      practiceMode: "free", // free | random | drag
+      distUnit: "m",        // m | yd
+      speedUnit: "kmh",     // kmh | mph
+      layout: window.innerWidth < 768 ? "mobile" : "desktop",
+      blanketDistM: 3.0,
+      presetDriverKmh: 200,
+      targetPinM: 150,
+      targetOfflineM: 0,
+      shots: [],
+      lastShot: null,
+      cameraActive: false,
+      stream: null,
+      selectedDeviceId: "",
+      prevFrame: null,
+      motionThreshold: 28,
+      cooldownUntil: 0,
+      isDraggingGreen: false
+    };
+
+    // DOM Elements
+    const videoEl = document.getElementById("cameraFeed");
+    const motionCanvas = document.getElementById("motionCanvas");
+    const motionCtx = motionCanvas.getContext("2d", { willReadFrequently: true });
+    const radarCanvas = document.getElementById("radarCanvas");
+    const radarCtx = radarCanvas.getContext("2d");
+
+    // Initialize Club Grid
+    function renderClubGrid() {
+      const grid = document.getElementById("clubGrid");
+      grid.innerHTML = "";
+      CLUBS.forEach((c) => {
+        const btn = document.createElement("button");
+        btn.className = "club-item" + (c.code === state.club.code ? " selected" : "");
+        btn.textContent = c.code + " • " + c.name;
+        btn.onclick = () => {
+          state.club = c;
+          document.getElementById("selectedClubLabel").textContent = "⛳ " + c.code + " • " + c.name;
+          renderClubGrid();
+          updateTelemetryUI();
+          closeModal("clubModal");
+        };
+        grid.appendChild(btn);
+      });
+    }
+
+    // Layout Toggle
+    function setLayout(mode) {
+      state.layout = mode;
+      document.body.classList.toggle("mobile-mode", mode === "mobile");
+      document.getElementById("btnDesktopView").classList.toggle("active", mode === "desktop");
+      document.getElementById("btnMobileView").classList.toggle("active", mode === "mobile");
+      document.getElementById("optDesktop").classList.toggle("active", mode === "desktop");
+      document.getElementById("optMobile").classList.toggle("active", mode === "mobile");
+      drawRadar();
+    }
+
+    // Units & Calibration
+    function formatDist(meters) {
+      if (state.distUnit === "yd") {
+        return Math.round(meters * 1.09361) + " yd";
+      }
+      return Math.round(meters) + " m";
+    }
+
+    function formatSpeed(kmh) {
+      if (state.speedUnit === "mph") {
+        return Math.round(kmh * 0.621371) + " mph";
+      }
+      return Math.round(kmh) + " km/h";
+    }
+
+    function setSpeedUnit(unit) {
+      state.speedUnit = unit;
+      document.getElementById("optKmh").classList.toggle("active", unit === "kmh");
+      document.getElementById("optMph").classList.toggle("active", unit === "mph");
+      updateTelemetryUI();
+      renderHistory();
+    }
+
+    function setDistUnit(unit) {
+      state.distUnit = unit;
+      document.getElementById("optMeters").classList.toggle("active", unit === "m");
+      document.getElementById("optYards").classList.toggle("active", unit === "yd");
+      updateRadarBadge();
+      updateTelemetryUI();
+      renderHistory();
+      drawRadar();
+    }
+
+    function updateCalibrationSettings() {
+      const bVal = parseFloat(document.getElementById("blanketDistInput").value);
+      const sVal = parseFloat(document.getElementById("presetSpeedInput").value);
+      if (!isNaN(bVal) && bVal > 0) state.blanketDistM = bVal;
+      if (!isNaN(sVal) && sVal >= 40) state.presetDriverKmh = sVal;
+      updateTelemetryUI();
+    }
+
+    // Practice Modes
+    function setPracticeMode(mode) {
+      state.practiceMode = mode;
+      document.getElementById("modeFree").classList.toggle("active", mode === "free");
+      document.getElementById("modeRandom").classList.toggle("active", mode === "random");
+      document.getElementById("modeDrag").classList.toggle("active", mode === "drag");
+
+      if (mode === "random") {
+        state.targetPinM = Math.floor(60 + Math.random() * 220);
+        state.targetOfflineM = Math.floor(-20 + Math.random() * 40);
+      } else if (mode === "free") {
+        state.targetPinM = 150;
+        state.targetOfflineM = 0;
+      }
+
+      updateRadarBadge();
+      updateTelemetryUI();
+      drawRadar();
+    }
+
+    function updateRadarBadge() {
+      const maxStr = state.distUnit === "yd" ? "383 yd" : "350 m";
+      const labels = {
+        free: "Free Practice",
+        random: "Random Green",
+        drag: "Drag Green (Tap/Drag Pin)"
+      };
+      document.getElementById("radarModeBadge").textContent =
+        labels[state.practiceMode] + " • Max Range " + maxStr;
+    }
+
+    // Radar Pointer Interaction for Drag Green
+    function handleRadarPointer(e) {
+      if (state.practiceMode !== "drag") return;
+      const rect = radarCanvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      const xRatio = (clientX - rect.left) / rect.width;
+      const yRatio = (clientY - rect.top) / rect.height;
+
+      const padBottom = 0.90;
+      const padTop = 0.08;
+      const normY = Math.max(0, Math.min(1, (padBottom - yRatio) / (padBottom - padTop)));
+      state.targetPinM = Math.max(20, Math.min(350, Math.round(normY * 350)));
+      state.targetOfflineM = Math.round((xRatio - 0.5) * 140);
+
+      updateTelemetryUI();
+      drawRadar();
+    }
+
+    radarCanvas.addEventListener("mousedown", (e) => {
+      state.isDraggingGreen = true;
+      handleRadarPointer(e);
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (state.isDraggingGreen) handleRadarPointer(e);
+    });
+    window.addEventListener("mouseup", () => {
+      state.isDraggingGreen = false;
+    });
+    radarCanvas.addEventListener("touchstart", (e) => {
+      state.isDraggingGreen = true;
+      handleRadarPointer(e);
+    }, { passive: true });
+    radarCanvas.addEventListener("touchmove", (e) => {
+      if (state.isDraggingGreen) handleRadarPointer(e);
+    }, { passive: true });
+    radarCanvas.addEventListener("touchend", () => {
+      state.isDraggingGreen = false;
+    });
+
+    // Simulate Ball Flight Physics
+    function recordShot(measuredSpeedKmh, launchAngleDeg, offlineMeters) {
+      const vMs = measuredSpeedKmh / 3.6;
+      const rad = (launchAngleDeg * Math.PI) / 180;
+      // Aerodynamic carry model tuned to golf ball lift/drag
+      const rawCarry = ((vMs * vMs * Math.sin(2 * rad)) / 9.81) * 1.42;
+      const carryM = Math.max(15, Math.min(350, Math.round(rawCarry)));
+
+      const dx = offlineMeters - state.targetOfflineM;
+      const dy = carryM - state.targetPinM;
+      const distToPinM = Math.round(Math.sqrt(dx * dx + dy * dy));
+
+      const shot = {
+        num: state.shots.length + 1,
+        club: state.club.code,
+        carryM,
+        launchDeg: launchAngleDeg.toFixed(1),
+        offlineM: Math.round(offlineMeters),
+        speedKmh: Math.round(measuredSpeedKmh),
+        distToPinM
+      };
+
+      state.shots.unshift(shot);
+      state.lastShot = shot;
+
+      const reticle = document.getElementById("reticleBox");
+      reticle.classList.add("triggered");
+      setTimeout(() => reticle.classList.remove("triggered"), 500);
+
+      document.getElementById("shotCounterBadge").textContent =
+        state.shots.length + (state.shots.length === 1 ? " SHOT" : " SHOTS");
+
+      updateTelemetryUI();
+      renderHistory();
+      drawRadar();
+    }
+
+    function triggerTestShot() {
+      const clubSpeed = state.presetDriverKmh * state.club.speedFactor;
+      const variance = (Math.random() - 0.5) * 12;
+      const speedKmh = Math.max(45, clubSpeed + variance);
+      const launchDeg = state.club.loft * 0.88 + (Math.random() - 0.5) * 2.4;
+      const offlineM = (Math.random() - 0.5) * (24 * state.club.speedFactor);
+      recordShot(speedKmh, launchDeg, offlineM);
+    }
+
+    function updateTelemetryUI() {
+      document.getElementById("targetPinVal").textContent = formatDist(state.targetPinM);
+
+      if (!state.lastShot) {
+        const estSpeed = state.presetDriverKmh * state.club.speedFactor;
+        document.getElementById("carryVal").textContent = state.distUnit === "yd" ? "-- yd" : "-- m";
+        document.getElementById("launchVal").textContent = "-- °";
+        document.getElementById("offlineVal").textContent = state.distUnit === "yd" ? "-- yd" : "-- m";
+        document.getElementById("speedVal").textContent = formatSpeed(estSpeed);
+        document.getElementById("distToPinVal").textContent = "--";
+        return;
+      }
+
+      const s = state.lastShot;
+      const dir = s.offlineM === 0 ? "" : s.offlineM > 0 ? " R" : " L";
+      document.getElementById("carryVal").textContent = formatDist(s.carryM);
+      document.getElementById("launchVal").textContent = s.launchDeg + " °";
+      document.getElementById("offlineVal").textContent = formatDist(Math.abs(s.offlineM)) + dir;
+      document.getElementById("speedVal").textContent = formatSpeed(s.speedKmh);
+      document.getElementById("distToPinVal").textContent = formatDist(s.distToPinM);
+    }
+
+    // Draw 350m Range Radar
+    function drawRadar() {
+      const w = radarCanvas.width;
+      const h = radarCanvas.height;
+      radarCtx.clearRect(0, 0, w, h);
+
+      // Fairway gradient background
+      const grad = radarCtx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, "#0b2218");
+      grad.addColorStop(1, "#07140e");
+      radarCtx.fillStyle = grad;
+      radarCtx.fillRect(0, 0, w, h);
+
+      const originX = w / 2;
+      const originY = h * 0.90;
+      const maxRangePx = h * 0.82;
+
+      // Distance Arcs (every 50m up to 350m)
+      radarCtx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+      radarCtx.lineWidth = 1;
+      radarCtx.font = "11px sans-serif";
+      radarCtx.fillStyle = "rgba(255, 255, 255, 0.55)";
+
+      for (let m = 50; m <= 350; m += 50) {
+        const r = (m / 350) * maxRangePx;
+        radarCtx.beginPath();
+        radarCtx.arc(originX, originY, r, Math.PI * 1.15, Math.PI * 1.85);
+        radarCtx.stroke();
+
+        const label = state.distUnit === "yd" ? Math.round(m * 1.09361) + "y" : m + "m";
+        radarCtx.fillText(label, originX + 6, originY - r + 12);
+      }
+
+      // Centerline
+      radarCtx.setLineDash([4, 4]);
+      radarCtx.beginPath();
+      radarCtx.moveTo(originX, originY);
+      radarCtx.lineTo(originX, originY - maxRangePx);
+      radarCtx.stroke();
+      radarCtx.setLineDash([]);
+
+      // Target Green & Flag
+      const pinY = originY - (state.targetPinM / 350) * maxRangePx;
+      const pinX = originX + (state.targetOfflineM / 70) * (w * 0.4);
+
+      radarCtx.fillStyle = "rgba(34, 197, 94, 0.25)";
+      radarCtx.strokeStyle = "#22c55e";
+      radarCtx.lineWidth = 1.5;
+      radarCtx.beginPath();
+      radarCtx.arc(pinX, pinY, 16, 0, Math.PI * 2);
+      radarCtx.fill();
+      radarCtx.stroke();
+
+      // Flagstick
+      radarCtx.strokeStyle = "#ffffff";
+      radarCtx.beginPath();
+      radarCtx.moveTo(pinX, pinY);
+      radarCtx.lineTo(pinX, pinY - 16);
+      radarCtx.stroke();
+
+      radarCtx.fillStyle = "#ef4444";
+      radarCtx.beginPath();
+      radarCtx.moveTo(pinX, pinY - 16);
+      radarCtx.lineTo(pinX + 9, pinY - 12);
+      radarCtx.lineTo(pinX, pinY - 8);
+      radarCtx.fill();
+
+      // Past shots faint markers
+      state.shots.slice(1, 15).forEach((s) => {
+        const sx = originX + (s.offlineM / 70) * (w * 0.4);
+        const sy = originY - (s.carryM / 350) * maxRangePx;
+        radarCtx.fillStyle = "rgba(148, 163, 184, 0.5)";
+        radarCtx.beginPath();
+        radarCtx.arc(sx, sy, 3.5, 0, Math.PI * 2);
+        radarCtx.fill();
+      });
+
+      // Latest Shot Tracer
+      if (state.lastShot) {
+        const s = state.lastShot;
+        const endX = originX + (s.offlineM / 70) * (w * 0.4);
+        const endY = originY - (s.carryM / 350) * maxRangePx;
+        const ctrlX = (originX + endX) / 2 + s.offlineM * 0.4;
+        const ctrlY = (originY + endY) / 2;
+
+        radarCtx.strokeStyle = "#38bdf8";
+        radarCtx.lineWidth = 3;
+        radarCtx.beginPath();
+        radarCtx.moveTo(originX, originY);
+        radarCtx.quadraticCurveTo(ctrlX, ctrlY, endX, endY);
+        radarCtx.stroke();
+
+        radarCtx.fillStyle = "#ffffff";
+        radarCtx.beginPath();
+        radarCtx.arc(endX, endY, 5, 0, Math.PI * 2);
+        radarCtx.fill();
+      }
+    }
+
+    // Impact Vision Camera & Motion Detection
+    async function populateCameras() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videoDevices = devices.filter((d) => d.kind === "videoinput");
+        const select = document.getElementById("cameraSelect");
+        select.innerHTML = '<option value="">Auto / Default Camera</option>';
+        videoDevices.forEach((d, idx) => {
+          const opt = document.createElement("option");
+          opt.value = d.deviceId;
+          opt.textContent = d.label || "Camera " + (idx + 1);
+          if (d.deviceId === state.selectedDeviceId) opt.selected = true;
+          select.appendChild(opt);
+        });
+      } catch (e) {}
+    }
+
+    async function toggleCamera() {
+      if (state.cameraActive) {
+        stopCamera();
+        return;
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        document.getElementById("cameraStatusText").textContent =
+          "Camera unavailable — use Test Shot";
+        return;
+      }
+
+      try {
+        const constraints = {
+          video: state.selectedDeviceId
+            ? { deviceId: { exact: state.selectedDeviceId } }
+            : { facingMode: "environment" },
+          audio: false
+        };
+        state.stream = await navigator.mediaDevices.getUserMedia(constraints);
+        videoEl.srcObject = state.stream;
+        videoEl.style.display = "block";
+        state.cameraActive = true;
+        state.prevFrame = null;
+
+        const btn = document.getElementById("btnStartCam");
+        btn.innerHTML = "&#9209; Stop Camera";
+        btn.classList.add("active-cam");
+        document.getElementById("cameraStatusText").textContent =
+          "Impact Vision Armed — Swing when ready";
+
+        await populateCameras();
+        requestAnimationFrame(processCameraFrame);
+      } catch (err) {
+        document.getElementById("cameraStatusText").textContent =
+          "Camera permission denied or no camera found";
+      }
+    }
+
+    function stopCamera() {
+      state.cameraActive = false;
+      if (state.stream) {
+        state.stream.getTracks().forEach((t) => t.stop());
+        state.stream = null;
+      }
+      videoEl.style.display = "none";
+      const btn = document.getElementById("btnStartCam");
+      btn.innerHTML = "&#128247; Start Camera";
+      btn.classList.remove("active-cam");
+      document.getElementById("cameraStatusText").textContent =
+        'Tap "Start Camera" & aim at blanket';
+    }
+
+    function switchCameraSource() {
+      state.selectedDeviceId = document.getElementById("cameraSelect").value;
+      if (state.cameraActive) {
+        stopCamera();
+        toggleCamera();
+      }
+    }
+
+    function calibrateCamera() {
+      state.prevFrame = null;
+      state.cooldownUntil = Date.now() + 800;
+      const status = document.getElementById("cameraStatusText");
+      status.textContent =
+        "Calibrated for " + state.blanketDistM.toFixed(1) + "m blanket distance";
+      setTimeout(() => {
+        if (state.cameraActive) {
+          status.textContent = "Impact Vision Armed — Swing when ready";
+        }
+      }, 1800);
+    }
+
+    function processCameraFrame() {
+      if (!state.cameraActive) return;
+
+      if (videoEl.readyState === videoEl.HAVE_ENOUGH_DATA) {
+        const w = motionCanvas.width;
+        const h = motionCanvas.height;
+        motionCtx.drawImage(videoEl, 0, 0, w, h);
+
+        // Analyze center reticle zone
+        const rx = Math.floor(w * 0.35);
+        const ry = Math.floor(h * 0.30);
+        const rw = Math.floor(w * 0.30);
+        const rh = Math.floor(h * 0.40);
+        const frame = motionCtx.getImageData(rx, ry, rw, rh).data;
+
+        if (state.prevFrame && Date.now() > state.cooldownUntil) {
+          let diffSum = 0;
+          let count = 0;
+          for (let i = 0; i < frame.length; i += 16) {
+            const dR = Math.abs(frame[i] - state.prevFrame[i]);
+            const dG = Math.abs(frame[i + 1] - state.prevFrame[i + 1]);
+            const dB = Math.abs(frame[i + 2] - state.prevFrame[i + 2]);
+            diffSum += (dR + dG + dB) / 3;
+            count++;
+          }
+          const avgDiff = diffSum / Math.max(1, count);
+
+          if (avgDiff > state.motionThreshold) {
+            state.cooldownUntil = Date.now() + 2200;
+            const intensityBoost = Math.min(1.12, Math.max(0.88, avgDiff / 45));
+            const speedKmh = state.presetDriverKmh * state.club.speedFactor * intensityBoost;
+            const launchDeg = state.club.loft * 0.90;
+            const offlineM = (Math.random() - 0.5) * 14;
+            recordShot(speedKmh, launchDeg, offlineM);
+          }
+        }
+
+        state.prevFrame = new Uint8ClampedArray(frame);
+      }
+
+      requestAnimationFrame(processCameraFrame);
+    }
+
+    // History & Reset
+    function renderHistory() {
+      const box = document.getElementById("historyContainer");
+      if (state.shots.length === 0) {
+        box.innerHTML = '<p style="color: var(--muted); font-size: 13px;">No shots recorded yet.</p>';
+        return;
+      }
+
+      let rows = state.shots.map((s) => `
+        <tr>
+          <td>#${s.num}</td>
+          <td><strong>${s.club}</strong></td>
+          <td>${formatDist(s.carryM)}</td>
+          <td>${s.launchDeg}&deg;</td>
+          <td>${formatSpeed(s.speedKmh)}</td>
+          <td>${formatDist(s.distToPinM)}</td>
+        </tr>
+      `).join("");
+
+      box.innerHTML = `
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Club</th>
+              <th>Carry</th>
+              <th>Launch</th>
+              <th>Speed</th>
+              <th>To Pin</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+    }
+
+    function resetSession() {
+      state.shots = [];
+      state.lastShot = null;
+      document.getElementById("shotCounterBadge").textContent = "0 SHOTS";
+      updateTelemetryUI();
+      renderHistory();
+      drawRadar();
+    }
+
+    // Modals
+    function openModal(id) {
+      document.getElementById(id).classList.add("open");
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove("open");
+    }
+
+    function backdropClose(e, id) {
+      if (e.target.id === id) closeModal(id);
+    }
+
+    // Service Worker Registration
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+
+    // Boot
+    renderClubGrid();
+    setLayout(state.layout);
+    updateRadarBadge();
+    updateTelemetryUI();
+    drawRadar();
+  </script>
+</body>
+</html>
