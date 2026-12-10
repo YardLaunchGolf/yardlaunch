@@ -176,7 +176,7 @@
 
     body.mobile-mode .viewport-box {
       aspect-ratio: 16 / 9;
-      min-height: 200px;
+      min-height: 210px;
     }
 
     video#cameraFeed {
@@ -240,14 +240,16 @@
       bottom: 10px;
       left: 50%;
       transform: translateX(-50%);
-      background: rgba(11, 19, 32, 0.85);
-      border: 1px solid var(--border);
+      background: rgba(7, 19, 13, 0.88);
+      border: 1px solid rgba(74, 222, 128, 0.45);
       padding: 4px 12px;
       border-radius: 999px;
       font-size: 11px;
-      color: var(--text);
+      font-weight: 600;
+      color: #ecfdf5;
       white-space: nowrap;
       pointer-events: none;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
     }
 
     .selector-bar {
@@ -594,7 +596,7 @@
   </header>
 
   <main>
-    <!-- Dual Viewport: Camera & 350m Radar -->
+    <!-- Dual Viewport: Camera & Vivid 350m Radar -->
     <div class="stage-grid">
       <!-- Camera Panel -->
       <div class="card">
@@ -608,10 +610,10 @@
         </div>
       </div>
 
-      <!-- 350m Radar Panel -->
+      <!-- Vivid 350m Radar Panel -->
       <div class="card">
         <div class="viewport-box">
-          <canvas id="radarCanvas" width="600" height="380"></canvas>
+          <canvas id="radarCanvas" width="640" height="400"></canvas>
           <div class="radar-badge" id="radarModeBadge">Free Practice &bull; Max Range 350 m</div>
         </div>
       </div>
@@ -657,7 +659,7 @@
       </div>
     </div>
 
-    <!-- 6 Action Buttons (Always Visible) -->
+    <!-- 6 Action Buttons -->
     <div class="action-bar">
       <button class="action-btn primary" id="btnStartCam" onclick="toggleCamera()">&#128247; Start Camera</button>
       <button class="action-btn test" onclick="triggerTestShot()">&#9889; Test Shot</button>
@@ -791,7 +793,16 @@
       prevFrame: null,
       motionThreshold: 28,
       cooldownUntil: 0,
-      isDraggingGreen: false
+      isDraggingGreen: false,
+      // Real-time flight animation state
+      anim: {
+        active: false,
+        startTime: 0,
+        durationMs: 2600,
+        progress: 1,
+        landingPulse: 0
+      },
+      radarTick: 0
     };
 
     // DOM Elements
@@ -881,7 +892,7 @@
 
       if (mode === "random") {
         state.targetPinM = Math.floor(60 + Math.random() * 220);
-        state.targetOfflineM = Math.floor(-20 + Math.random() * 40);
+        state.targetOfflineM = Math.floor(-22 + Math.random() * 44);
       } else if (mode === "free") {
         state.targetPinM = 150;
         state.targetOfflineM = 0;
@@ -912,8 +923,8 @@
       const xRatio = (clientX - rect.left) / rect.width;
       const yRatio = (clientY - rect.top) / rect.height;
 
-      const padBottom = 0.90;
-      const padTop = 0.08;
+      const padBottom = 0.89;
+      const padTop = 0.10;
       const normY = Math.max(0, Math.min(1, (padBottom - yRatio) / (padBottom - padTop)));
       state.targetPinM = Math.max(20, Math.min(350, Math.round(normY * 350)));
       state.targetOfflineM = Math.round((xRatio - 0.5) * 140);
@@ -943,13 +954,16 @@
       state.isDraggingGreen = false;
     });
 
-    // Simulate Ball Flight Physics
+    // Simulate Ball Flight Physics + Real-Time Animation Trigger
     function recordShot(measuredSpeedKmh, launchAngleDeg, offlineMeters) {
       const vMs = measuredSpeedKmh / 3.6;
       const rad = (launchAngleDeg * Math.PI) / 180;
-      // Aerodynamic carry model tuned to golf ball lift/drag
       const rawCarry = ((vMs * vMs * Math.sin(2 * rad)) / 9.81) * 1.42;
       const carryM = Math.max(15, Math.min(350, Math.round(rawCarry)));
+
+      // Realistic hang time in milliseconds (scaled between 1.6s for chips and 4.4s for full drives)
+      const hangTimeMs = Math.max(1600, Math.min(4400, (2 * vMs * Math.sin(rad) / 9.81) * 720));
+      const apexM = Math.max(6, Math.round((vMs * vMs * Math.sin(rad) * Math.sin(rad)) / (2 * 9.81) * 1.15));
 
       const dx = offlineMeters - state.targetOfflineM;
       const dy = carryM - state.targetPinM;
@@ -959,6 +973,7 @@
         num: state.shots.length + 1,
         club: state.club.code,
         carryM,
+        apexM,
         launchDeg: launchAngleDeg.toFixed(1),
         offlineM: Math.round(offlineMeters),
         speedKmh: Math.round(measuredSpeedKmh),
@@ -968,6 +983,13 @@
       state.shots.unshift(shot);
       state.lastShot = shot;
 
+      // Start real-time flight animation
+      state.anim.active = true;
+      state.anim.startTime = performance.now();
+      state.anim.durationMs = hangTimeMs;
+      state.anim.progress = 0;
+      state.anim.landingPulse = 0;
+
       const reticle = document.getElementById("reticleBox");
       reticle.classList.add("triggered");
       setTimeout(() => reticle.classList.remove("triggered"), 500);
@@ -975,9 +997,9 @@
       document.getElementById("shotCounterBadge").textContent =
         state.shots.length + (state.shots.length === 1 ? " SHOT" : " SHOTS");
 
-      updateTelemetryUI();
+      updateTelemetryUI(0);
       renderHistory();
-      drawRadar();
+      requestAnimationFrame(animateRadarLoop);
     }
 
     function triggerTestShot() {
@@ -985,11 +1007,11 @@
       const variance = (Math.random() - 0.5) * 12;
       const speedKmh = Math.max(45, clubSpeed + variance);
       const launchDeg = state.club.loft * 0.88 + (Math.random() - 0.5) * 2.4;
-      const offlineM = (Math.random() - 0.5) * (24 * state.club.speedFactor);
+      const offlineM = (Math.random() - 0.5) * (26 * state.club.speedFactor);
       recordShot(speedKmh, launchDeg, offlineM);
     }
 
-    function updateTelemetryUI() {
+    function updateTelemetryUI(flightProgress = 1) {
       document.getElementById("targetPinVal").textContent = formatDist(state.targetPinM);
 
       if (!state.lastShot) {
@@ -1003,110 +1025,314 @@
       }
 
       const s = state.lastShot;
-      const dir = s.offlineM === 0 ? "" : s.offlineM > 0 ? " R" : " L";
-      document.getElementById("carryVal").textContent = formatDist(s.carryM);
+      // Live counting distance while ball is in the air
+      const liveCarry = s.carryM * flightProgress;
+      const liveOffline = s.offlineM * flightProgress;
+      const dir = Math.round(liveOffline) === 0 ? "" : liveOffline > 0 ? " R" : " L";
+
+      document.getElementById("carryVal").textContent = formatDist(liveCarry);
       document.getElementById("launchVal").textContent = s.launchDeg + " °";
-      document.getElementById("offlineVal").textContent = formatDist(Math.abs(s.offlineM)) + dir;
+      document.getElementById("offlineVal").textContent = formatDist(Math.abs(liveOffline)) + dir;
       document.getElementById("speedVal").textContent = formatSpeed(s.speedKmh);
-      document.getElementById("distToPinVal").textContent = formatDist(s.distToPinM);
+
+      if (flightProgress >= 1) {
+        document.getElementById("distToPinVal").textContent = formatDist(s.distToPinM);
+      } else {
+        document.getElementById("distToPinVal").textContent = "In Flight...";
+      }
     }
 
-    // Draw 350m Range Radar
+    // Helper: Quadratic Bezier point at parameter t in [0, 1]
+    function getQuadPoint(t, p0x, p0y, p1x, p1y, p2x, p2y) {
+      const inv = 1 - t;
+      return {
+        x: inv * inv * p0x + 2 * inv * t * p1x + t * t * p2x,
+        y: inv * inv * p0y + 2 * inv * t * p1y + t * t * p2y
+      };
+    }
+
+    // Animation Loop for Real-Time Ball Flight & Landing Ripple
+    function animateRadarLoop(now) {
+      if (!state.anim.active && state.anim.landingPulse <= 0) return;
+
+      if (state.anim.active) {
+        const elapsed = now - state.anim.startTime;
+        const rawT = Math.min(1, elapsed / state.anim.durationMs);
+        // Smooth deceleration near landing
+        state.anim.progress = 1 - Math.pow(1 - rawT, 1.35);
+        updateTelemetryUI(state.anim.progress);
+
+        if (rawT >= 1) {
+          state.anim.active = false;
+          state.anim.progress = 1;
+          state.anim.landingPulse = 1.0;
+          updateTelemetryUI(1);
+        }
+      } else if (state.anim.landingPulse > 0) {
+        state.anim.landingPulse = Math.max(0, state.anim.landingPulse - 0.025);
+      }
+
+      drawRadar();
+
+      if (state.anim.active || state.anim.landingPulse > 0) {
+        requestAnimationFrame(animateRadarLoop);
+      }
+    }
+
+    // Vivid Stadium / Arcade Fairway Radar Renderer
     function drawRadar() {
       const w = radarCanvas.width;
       const h = radarCanvas.height;
       radarCtx.clearRect(0, 0, w, h);
 
-      // Fairway gradient background
-      const grad = radarCtx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, "#0b2218");
-      grad.addColorStop(1, "#07140e");
-      radarCtx.fillStyle = grad;
+      const originX = w / 2;
+      const originY = h * 0.89;
+      const maxRangePx = h * 0.79;
+
+      // 1. Rich Sky-to-Turf Stadium Backdrop
+      const bgGrad = radarCtx.createLinearGradient(0, 0, 0, h);
+      bgGrad.addColorStop(0, "#051910");
+      bgGrad.addColorStop(0.25, "#0a3320");
+      bgGrad.addColorStop(0.7, "#0f4c2e");
+      bgGrad.addColorStop(1, "#072617");
+      radarCtx.fillStyle = bgGrad;
       radarCtx.fillRect(0, 0, w, h);
 
-      const originX = w / 2;
-      const originY = h * 0.90;
-      const maxRangePx = h * 0.82;
+      // 2. Fairway Cone & Alternating Mowed Turf Bands
+      const coneLeftAngle = Math.PI * 1.18;
+      const coneRightAngle = Math.PI * 1.82;
 
-      // Distance Arcs (every 50m up to 350m)
-      radarCtx.strokeStyle = "rgba(255, 255, 255, 0.14)";
-      radarCtx.lineWidth = 1;
-      radarCtx.font = "11px sans-serif";
-      radarCtx.fillStyle = "rgba(255, 255, 255, 0.55)";
+      for (let m = 350; m >= 50; m -= 50) {
+        const rOuter = (m / 350) * maxRangePx;
+        const isEven = (m / 50) % 2 === 0;
+        radarCtx.fillStyle = isEven ? "rgba(34, 197, 94, 0.14)" : "rgba(16, 185, 129, 0.06)";
+        radarCtx.beginPath();
+        radarCtx.moveTo(originX, originY);
+        radarCtx.arc(originX, originY, rOuter, coneLeftAngle, coneRightAngle);
+        radarCtx.closePath();
+        radarCtx.fill();
+      }
 
+      // 3. Center Fairway Bright Strip
+      const fairwayGrad = radarCtx.createLinearGradient(0, originY, 0, originY - maxRangePx);
+      fairwayGrad.addColorStop(0, "rgba(74, 222, 128, 0.22)");
+      fairwayGrad.addColorStop(1, "rgba(52, 211, 153, 0.08)");
+      radarCtx.fillStyle = fairwayGrad;
+      radarCtx.beginPath();
+      radarCtx.moveTo(originX - 26, originY);
+      radarCtx.lineTo(originX - 72, originY - maxRangePx);
+      radarCtx.lineTo(originX + 72, originY - maxRangePx);
+      radarCtx.lineTo(originX + 26, originY);
+      radarCtx.closePath();
+      radarCtx.fill();
+
+      // 4. Crisp Distance Rings & Glowing Yardage Labels
+      radarCtx.font = "bold 11px -apple-system, sans-serif";
       for (let m = 50; m <= 350; m += 50) {
         const r = (m / 350) * maxRangePx;
+        radarCtx.strokeStyle = m % 100 === 0 ? "rgba(134, 239, 172, 0.38)" : "rgba(134, 239, 172, 0.18)";
+        radarCtx.lineWidth = m % 100 === 0 ? 1.5 : 1;
         radarCtx.beginPath();
-        radarCtx.arc(originX, originY, r, Math.PI * 1.15, Math.PI * 1.85);
+        radarCtx.arc(originX, originY, r, coneLeftAngle, coneRightAngle);
         radarCtx.stroke();
 
         const label = state.distUnit === "yd" ? Math.round(m * 1.09361) + "y" : m + "m";
-        radarCtx.fillText(label, originX + 6, originY - r + 12);
+        const lx = originX + Math.cos(coneRightAngle) * r + 6;
+        const ly = originY + Math.sin(coneRightAngle) * r + 4;
+        radarCtx.fillStyle = "rgba(236, 253, 245, 0.85)";
+        radarCtx.fillText(label, lx, ly);
       }
 
-      // Centerline
-      radarCtx.setLineDash([4, 4]);
+      // 5. Center Alignment Line & Tee Box Pad
+      radarCtx.strokeStyle = "rgba(167, 243, 208, 0.35)";
+      radarCtx.lineWidth = 1.2;
+      radarCtx.setLineDash([5, 5]);
       radarCtx.beginPath();
       radarCtx.moveTo(originX, originY);
       radarCtx.lineTo(originX, originY - maxRangePx);
       radarCtx.stroke();
       radarCtx.setLineDash([]);
 
-      // Target Green & Flag
+      // Tee Box Mat
+      radarCtx.fillStyle = "#15803d";
+      radarCtx.strokeStyle = "#86efac";
+      radarCtx.lineWidth = 1.5;
+      radarCtx.beginPath();
+      radarCtx.roundRect(originX - 22, originY - 8, 44, 16, 5);
+      radarCtx.fill();
+      radarCtx.stroke();
+
+      // 6. Vivid Target Green, Fringe & Animated Flag
       const pinY = originY - (state.targetPinM / 350) * maxRangePx;
       const pinX = originX + (state.targetOfflineM / 70) * (w * 0.4);
 
-      radarCtx.fillStyle = "rgba(34, 197, 94, 0.25)";
-      radarCtx.strokeStyle = "#22c55e";
-      radarCtx.lineWidth = 1.5;
+      // Outer Fringe Glow
+      const greenGlow = radarCtx.createRadialGradient(pinX, pinY, 4, pinX, pinY, 26);
+      greenGlow.addColorStop(0, "rgba(74, 222, 128, 0.65)");
+      greenGlow.addColorStop(0.7, "rgba(34, 197, 94, 0.30)");
+      greenGlow.addColorStop(1, "rgba(34, 197, 94, 0)");
+      radarCtx.fillStyle = greenGlow;
       radarCtx.beginPath();
-      radarCtx.arc(pinX, pinY, 16, 0, Math.PI * 2);
+      radarCtx.arc(pinX, pinY, 26, 0, Math.PI * 2);
+      radarCtx.fill();
+
+      // Putting Surface
+      radarCtx.fillStyle = "#22c55e";
+      radarCtx.strokeStyle = "#dcfce7";
+      radarCtx.lineWidth = 1.8;
+      radarCtx.beginPath();
+      radarCtx.ellipse(pinX, pinY, 18, 12, 0, 0, Math.PI * 2);
       radarCtx.fill();
       radarCtx.stroke();
 
-      // Flagstick
+      // Cup Hole
+      radarCtx.fillStyle = "#052e16";
+      radarCtx.beginPath();
+      radarCtx.arc(pinX, pinY, 3, 0, Math.PI * 2);
+      radarCtx.fill();
+
+      // Flagstick & Pennant
       radarCtx.strokeStyle = "#ffffff";
+      radarCtx.lineWidth = 2;
       radarCtx.beginPath();
       radarCtx.moveTo(pinX, pinY);
-      radarCtx.lineTo(pinX, pinY - 16);
+      radarCtx.lineTo(pinX, pinY - 22);
       radarCtx.stroke();
 
-      radarCtx.fillStyle = "#ef4444";
+      radarCtx.fillStyle = "#f43f5e";
       radarCtx.beginPath();
-      radarCtx.moveTo(pinX, pinY - 16);
-      radarCtx.lineTo(pinX + 9, pinY - 12);
-      radarCtx.lineTo(pinX, pinY - 8);
+      radarCtx.moveTo(pinX, pinY - 22);
+      radarCtx.lineTo(pinX + 13, pinY - 17);
+      radarCtx.lineTo(pinX, pinY - 12);
+      radarCtx.closePath();
       radarCtx.fill();
 
-      // Past shots faint markers
+      // 7. Previous Session Landing Markers
       state.shots.slice(1, 15).forEach((s) => {
         const sx = originX + (s.offlineM / 70) * (w * 0.4);
         const sy = originY - (s.carryM / 350) * maxRangePx;
-        radarCtx.fillStyle = "rgba(148, 163, 184, 0.5)";
+        radarCtx.fillStyle = "rgba(253, 224, 71, 0.55)";
+        radarCtx.strokeStyle = "rgba(15, 23, 42, 0.7)";
+        radarCtx.lineWidth = 1;
         radarCtx.beginPath();
-        radarCtx.arc(sx, sy, 3.5, 0, Math.PI * 2);
+        radarCtx.arc(sx, sy, 4, 0, Math.PI * 2);
         radarCtx.fill();
+        radarCtx.stroke();
       });
 
-      // Latest Shot Tracer
+      // 8. Real-Time Animated Shot Tracer & Ball Flight
       if (state.lastShot) {
         const s = state.lastShot;
-        const endX = originX + (s.offlineM / 70) * (w * 0.4);
-        const endY = originY - (s.carryM / 350) * maxRangePx;
-        const ctrlX = (originX + endX) / 2 + s.offlineM * 0.4;
-        const ctrlY = (originY + endY) / 2;
+        const t = state.anim.progress;
 
-        radarCtx.strokeStyle = "#38bdf8";
+        const targetX = originX + (s.offlineM / 70) * (w * 0.4);
+        const targetY = originY - (s.carryM / 350) * maxRangePx;
+
+        // Ground shadow control point (curves for draw/fade)
+        const shadowCtrlX = (originX + targetX) / 2 + s.offlineM * 0.45;
+        const shadowCtrlY = (originY + targetY) / 2;
+
+        // Aerial loft lift offset (parabolic height arc peaking at t = 0.5)
+        const maxLiftPx = Math.min(95, Math.max(22, s.apexM * 2.1));
+
+        // Draw Ground Shadow Trail up to current t
+        radarCtx.strokeStyle = "rgba(0, 0, 0, 0.35)";
         radarCtx.lineWidth = 3;
         radarCtx.beginPath();
-        radarCtx.moveTo(originX, originY);
-        radarCtx.quadraticCurveTo(ctrlX, ctrlY, endX, endY);
+        const steps = 40;
+        const maxStep = Math.max(1, Math.floor(steps * t));
+        for (let i = 0; i <= maxStep; i++) {
+          const st = (i / steps) * t;
+          const pt = getQuadPoint(st, originX, originY, shadowCtrlX, shadowCtrlY, targetX, targetY);
+          if (i === 0) radarCtx.moveTo(pt.x, pt.y);
+          else radarCtx.lineTo(pt.x, pt.y);
+        }
         radarCtx.stroke();
 
+        // Draw Neon Glowing Aerial Tracer up to current t
+        radarCtx.save();
+        radarCtx.shadowColor = "#38bdf8";
+        radarCtx.shadowBlur = 12;
+        const tracerGrad = radarCtx.createLinearGradient(originX, originY, targetX, targetY);
+        tracerGrad.addColorStop(0, "#fbbf24");
+        tracerGrad.addColorStop(0.5, "#38bdf8");
+        tracerGrad.addColorStop(1, "#4ade80");
+        radarCtx.strokeStyle = tracerGrad;
+        radarCtx.lineWidth = 3.8;
+        radarCtx.lineCap = "round";
+
+        radarCtx.beginPath();
+        let curBallX = originX;
+        let curBallY = originY;
+        let curShadowX = originX;
+        let curShadowY = originY;
+        let curLift = 0;
+
+        for (let i = 0; i <= maxStep; i++) {
+          const st = (i / steps) * t;
+          const groundPt = getQuadPoint(st, originX, originY, shadowCtrlX, shadowCtrlY, targetX, targetY);
+          const lift = 4 * maxLiftPx * st * (1 - st);
+          const airX = groundPt.x;
+          const airY = groundPt.y - lift;
+
+          if (i === 0) radarCtx.moveTo(airX, airY);
+          else radarCtx.lineTo(airX, airY);
+
+          curBallX = airX;
+          curBallY = airY;
+          curShadowX = groundPt.x;
+          curShadowY = groundPt.y;
+          curLift = lift;
+        }
+        radarCtx.stroke();
+        radarCtx.restore();
+
+        // Landing Impact Ripple Ring
+        if (state.anim.landingPulse > 0) {
+          const pulseR = 6 + (1 - state.anim.landingPulse) * 28;
+          radarCtx.strokeStyle = `rgba(74, 222, 128, ${state.anim.landingPulse})`;
+          radarCtx.lineWidth = 2.5;
+          radarCtx.beginPath();
+          radarCtx.arc(targetX, targetY, pulseR, 0, Math.PI * 2);
+          radarCtx.stroke();
+        }
+
+        // Ground Shadow Dot under the flying ball
+        if (t < 1) {
+          radarCtx.fillStyle = "rgba(0, 0, 0, 0.45)";
+          radarCtx.beginPath();
+          radarCtx.ellipse(curShadowX, curShadowY, 5, 3, 0, 0, Math.PI * 2);
+          radarCtx.fill();
+        }
+
+        // 3D Golf Ball (scales slightly larger at apex to convey altitude)
+        const ballRadius = 4.8 + (curLift / 95) * 3.2;
+        radarCtx.save();
+        radarCtx.shadowColor = "#ffffff";
+        radarCtx.shadowBlur = t < 1 ? 14 : 6;
         radarCtx.fillStyle = "#ffffff";
         radarCtx.beginPath();
-        radarCtx.arc(endX, endY, 5, 0, Math.PI * 2);
+        radarCtx.arc(curBallX, curBallY, ballRadius, 0, Math.PI * 2);
         radarCtx.fill();
+        radarCtx.restore();
+
+        // Live Floating Distance Callout Tag next to the ball
+        const liveDistStr = formatDist(s.carryM * t);
+        radarCtx.font = "bold 12px -apple-system, sans-serif";
+        const tagW = radarCtx.measureText(liveDistStr).width + 14;
+        const tagX = Math.min(w - tagW - 8, Math.max(8, curBallX + 10));
+        const tagY = Math.max(24, curBallY - 10);
+
+        radarCtx.fillStyle = "rgba(11, 19, 32, 0.9)";
+        radarCtx.strokeStyle = "#38bdf8";
+        radarCtx.lineWidth = 1.2;
+        radarCtx.beginPath();
+        radarCtx.roundRect(tagX, tagY - 14, tagW, 20, 6);
+        radarCtx.fill();
+        radarCtx.stroke();
+
+        radarCtx.fillStyle = "#f8fafc";
+        radarCtx.fillText(liveDistStr, tagX + 7, tagY);
       }
     }
 
@@ -1210,7 +1436,6 @@
         const h = motionCanvas.height;
         motionCtx.drawImage(videoEl, 0, 0, w, h);
 
-        // Analyze center reticle zone
         const rx = Math.floor(w * 0.35);
         const ry = Math.floor(h * 0.30);
         const rw = Math.floor(w * 0.30);
@@ -1230,7 +1455,7 @@
           const avgDiff = diffSum / Math.max(1, count);
 
           if (avgDiff > state.motionThreshold) {
-            state.cooldownUntil = Date.now() + 2200;
+            state.cooldownUntil = Date.now() + 2500;
             const intensityBoost = Math.min(1.12, Math.max(0.88, avgDiff / 45));
             const speedKmh = state.presetDriverKmh * state.club.speedFactor * intensityBoost;
             const launchDeg = state.club.loft * 0.90;
@@ -1284,6 +1509,8 @@
     function resetSession() {
       state.shots = [];
       state.lastShot = null;
+      state.anim.active = false;
+      state.anim.landingPulse = 0;
       document.getElementById("shotCounterBadge").textContent = "0 SHOTS";
       updateTelemetryUI();
       renderHistory();
