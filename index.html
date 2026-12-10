@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Yard Launch — AI Golf Launch Monitor</title>
+  <title>Yard Launch — AI Golf Launch Monitor (YOLOv8)</title>
+  <!-- ONNX Runtime Web for YOLOv8n.onnx Inference -->
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.1/dist/ort.min.js"></script>
   <style>
     :root {
       --bg: #0b0f14;
@@ -14,6 +16,7 @@
       --text: #f0f4f8;
       --muted: #8a99ad;
       --danger: #ff5252;
+      --warn: #ffab00;
       --border: #253241;
     }
 
@@ -104,18 +107,13 @@
     body.desktop-mode .app-container {
       max-width: 1400px;
       display: grid;
-      grid-template-columns: 400px 1fr;
+      grid-template-columns: 420px 1fr;
       grid-template-rows: auto 1fr;
       align-items: start;
       gap: 16px;
     }
 
-    body.desktop-mode .left-col {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
+    body.desktop-mode .left-col,
     body.desktop-mode .right-col {
       display: flex;
       flex-direction: column;
@@ -145,18 +143,41 @@
       object-fit: cover;
     }
 
+    #overlayCanvas {
+      pointer-events: none;
+      z-index: 4;
+    }
+
     .cam-badge {
       position: absolute;
       top: 10px;
       left: 10px;
-      background: rgba(0, 0, 0, 0.7);
+      background: rgba(0, 0, 0, 0.78);
       padding: 4px 10px;
       border-radius: 20px;
-      font-size: 0.75rem;
+      font-size: 0.74rem;
       display: flex;
       align-items: center;
       gap: 6px;
       z-index: 5;
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .yolo-badge {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(0, 0, 0, 0.78);
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 0.72rem;
+      color: var(--warn);
+      z-index: 5;
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .yolo-badge.ready {
+      color: var(--accent);
     }
 
     .dot {
@@ -180,6 +201,7 @@
 
     .cam-actions button {
       flex: 1;
+      min-width: 90px;
     }
 
     /* Toolbar: Club & Game Mode */
@@ -217,6 +239,8 @@
       align-items: center;
       font-size: 0.85rem;
       color: var(--muted);
+      flex-wrap: wrap;
+      gap: 6px;
     }
 
     .radar-header strong {
@@ -225,7 +249,7 @@
 
     #radarCanvas {
       width: 100%;
-      height: 400px;
+      height: 410px;
       background: radial-gradient(circle at 50% 95%, #162b22 0%, #0b1319 75%);
       border-radius: 10px;
       border: 1px solid var(--border);
@@ -234,33 +258,39 @@
     }
 
     body.desktop-mode #radarCanvas {
-      height: 540px;
+      height: 550px;
     }
 
     /* Metrics Grid */
     .metrics-grid {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, 1fr);
       gap: 8px;
+    }
+
+    @media (max-width: 480px) {
+      .metrics-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
     }
 
     .metric-box {
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 10px 8px;
+      padding: 10px 6px;
       text-align: center;
     }
 
     .metric-label {
-      font-size: 0.7rem;
+      font-size: 0.68rem;
       color: var(--muted);
       text-transform: uppercase;
       margin-bottom: 4px;
     }
 
     .metric-val {
-      font-size: 1.25rem;
+      font-size: 1.15rem;
       font-weight: 800;
       color: var(--text);
     }
@@ -270,40 +300,82 @@
     }
 
     .metric-unit {
-      font-size: 0.7rem;
+      font-size: 0.68rem;
       color: var(--muted);
     }
 
     /* Shot History Table */
     .history-card {
       padding: 12px;
-      max-height: 220px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .history-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .history-header h3 {
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      color: var(--muted);
+      letter-spacing: 0.5px;
+    }
+
+    .export-btn {
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      background: var(--accent-dim);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .export-btn:hover {
+      background: var(--accent);
+      color: #05140c;
+    }
+
+    .table-scroll {
+      max-height: 210px;
       overflow-y: auto;
     }
 
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
     }
 
     th, td {
-      padding: 8px 6px;
+      padding: 8px 5px;
       text-align: left;
       border-bottom: 1px solid var(--border);
     }
 
     th {
       color: var(--muted);
-      font-size: 0.72rem;
+      font-size: 0.7rem;
       text-transform: uppercase;
+    }
+
+    .shape-pill {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      background: var(--panel-light);
+      border: 1px solid var(--border);
     }
 
     /* Settings Modal */
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.75);
+      background: rgba(0, 0, 0, 0.78);
       display: none;
       align-items: center;
       justify-content: center;
@@ -320,11 +392,13 @@
       border: 1px solid var(--border);
       border-radius: 14px;
       width: 100%;
-      max-width: 420px;
+      max-width: 440px;
       padding: 20px;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
+      max-height: 90vh;
+      overflow-y: auto;
     }
 
     .modal-header {
@@ -343,14 +417,14 @@
     }
 
     .setting-row label {
-      font-size: 0.9rem;
+      font-size: 0.88rem;
       font-weight: 600;
     }
 
     .setting-row small {
       display: block;
       color: var(--muted);
-      font-size: 0.75rem;
+      font-size: 0.73rem;
     }
 
     .btn-group {
@@ -380,6 +454,7 @@
             <div class="dot" id="statusDot"></div>
             <span id="statusText">Camera Off</span>
           </div>
+          <div class="yolo-badge" id="yoloBadge">YOLOv8: Loading...</div>
         </div>
         <div class="cam-actions">
           <button id="startCamBtn" class="active">Start Camera</button>
@@ -433,7 +508,7 @@
       </div>
     </div>
 
-    <!-- Right / Bottom Column: Wide Radar + Metrics + Shot Log -->
+    <!-- Right / Bottom Column: Wide Radar + Metrics + History -->
     <div class="right-col">
       <div class="card radar-card">
         <div class="radar-header">
@@ -460,6 +535,11 @@
           <div class="metric-unit">mph</div>
         </div>
         <div class="metric-box">
+          <div class="metric-label">Shot Shape</div>
+          <div class="metric-val" id="valShape" style="font-size: 1rem;">--</div>
+          <div class="metric-unit" id="valCurve">0° curve</div>
+        </div>
+        <div class="metric-box">
           <div class="metric-label" id="fourthMetricLabel">Offline</div>
           <div class="metric-val" id="valFourth">--</div>
           <div class="metric-unit" id="fourthMetricUnit">yds</div>
@@ -467,18 +547,25 @@
       </div>
 
       <div class="card history-card">
-        <table>
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Club</th>
-              <th>Carry</th>
-              <th>Total</th>
-              <th>Offline / Pin</th>
-            </tr>
-          </thead>
-          <tbody id="shotHistoryBody"></tbody>
-        </table>
+        <div class="history-header">
+          <h3>Session Shot Log (<span id="shotCountLabel">0</span>)</h3>
+          <button id="exportCsvBtn" class="export-btn" title="Download Session CSV">⬇ Export CSV</button>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Club</th>
+                <th>Shape</th>
+                <th>Carry</th>
+                <th>Total</th>
+                <th>Offline / Pin</th>
+              </tr>
+            </thead>
+            <tbody id="shotHistoryBody"></tbody>
+          </table>
+        </div>
       </div>
     </div>
   </div>
@@ -488,7 +575,7 @@
     <div class="modal">
       <div class="modal-header">
         <strong>⚙️ Launch Monitor Settings</strong>
-        <button id="closeSettingsBtn">✕</button>
+        <button id="closeSettingsBtn" style="padding: 4px 10px;">✕</button>
       </div>
 
       <div class="setting-row">
@@ -512,49 +599,77 @@
 
       <div class="setting-row">
         <div>
-          <label for="shutterSelect">Shutter Speed</label>
+          <label>Shutter Speed</label>
           <small>Faster shutter reduces ball motion blur</small>
         </div>
         <select id="shutterSelect">
           <option value="auto">Auto</option>
           <option value="1000">1/1000s (Bright Sun)</option>
-          <option value="2000">1/2000s (Standard)</option>
+          <option value="2000" selected>1/2000s (Standard)</option>
           <option value="4000">1/4000s (High Speed)</option>
         </select>
       </div>
 
       <div class="setting-row">
         <div>
-          <label for="isoSelect">Camera ISO</label>
+          <label>Camera ISO</label>
           <small>Adjust sensor brightness in low light</small>
         </div>
         <select id="isoSelect">
-          <option value="auto">Auto</option>
+          <option value="auto" selected>Auto</option>
           <option value="100">ISO 100</option>
           <option value="400">ISO 400</option>
           <option value="800">ISO 800</option>
           <option value="1600">ISO 1600</option>
         </select>
       </div>
+
+      <div class="setting-row">
+        <div>
+          <label>YOLOv8 Confidence</label>
+          <small>Detection sensitivity for golf ball</small>
+        </div>
+        <select id="confSelect">
+          <option value="0.25">25% (Indoor/Net)</option>
+          <option value="0.40" selected>40% (Balanced)</option>
+          <option value="0.60">60% (Strict)</option>
+        </select>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <label>Load Custom ONNX Model</label>
+          <small>Defaults to ./yolov8n.onnx in root folder</small>
+        </div>
+        <input type="file" id="onnxFileInput" accept=".onnx" style="max-width: 170px; font-size: 0.75rem;" />
+      </div>
     </div>
   </div>
 
   <script>
-    // --- App State ---
+    // =========================================================
+    // 1. APP STATE & CLUB PROFILES
+    // =========================================================
     const state = {
-      unit: 'yards', // 'yards' | 'meters'
+      unit: 'yards',
       facingMode: 'environment',
       isDesktop: false,
-      gameMode: 'free', // 'free' | 'random' | 'drag'
+      gameMode: 'free',
       shots: [],
       stream: null,
-      // Green target position stored in YARDS (x = offline yds, y = distance yds)
       green: { x: 0, y: 150, radius: 14 },
       isDraggingGreen: false,
-      maxRangeYards: 320
+      maxRangeYards: 320,
+      // YOLOv8 Tracking State
+      yoloSession: null,
+      yoloReady: false,
+      yoloBusy: false,
+      confThreshold: 0.40,
+      ballHistory: [],
+      shotCooldownUntil: 0,
+      cameraCalibrationPxPerMeter: 520
     };
 
-    // Club profiles (avg ball speed mph, launch deg, carry yds)
     const CLUB_DATA = {
       'Driver':   { speed: 162, launch: 11.5, carry: 265, roll: 22 },
       '3 Wood':   { speed: 152, launch: 12.5, carry: 240, roll: 16 },
@@ -586,16 +701,229 @@
       return state.unit === 'meters' ? 'm' : 'yds';
     }
 
-    // --- DOM Elements ---
+    // DOM References
     const video = document.getElementById('video');
+    const overlayCanvas = document.getElementById('overlayCanvas');
+    const overlayCtx = overlayCanvas.getContext('2d');
     const radarCanvas = document.getElementById('radarCanvas');
     const ctx = radarCanvas.getContext('2d');
     const clubSelect = document.getElementById('clubSelect');
     const gameModeSelect = document.getElementById('gameModeSelect');
     const modeHint = document.getElementById('modeHint');
     const targetReadout = document.getElementById('targetReadout');
+    const yoloBadge = document.getElementById('yoloBadge');
 
-    // --- Layout Toggle (Mobile vs Computer) ---
+    const yoloInputSize = 640;
+    const prepCanvas = document.createElement('canvas');
+    prepCanvas.width = yoloInputSize;
+    prepCanvas.height = yoloInputSize;
+    const prepCtx = prepCanvas.getContext('2d', { willReadFrequently: true });
+
+    // =========================================================
+    // 2. YOLOv8 ONNX INITIALIZATION & BALL TRACKING LOOP
+    // =========================================================
+    async function initYoloModel(modelSource = './yolov8n.onnx') {
+      try {
+        yoloBadge.textContent = 'YOLOv8: Loading...';
+        yoloBadge.classList.remove('ready');
+
+        if (typeof ort === 'undefined') {
+          throw new Error('ONNX Runtime Web CDN unavailable');
+        }
+
+        ort.env.wasm.numThreads = 1;
+        state.yoloSession = await ort.InferenceSession.create(modelSource, {
+          executionProviders: ['webgl', 'wasm']
+        });
+
+        state.yoloReady = true;
+        yoloBadge.textContent = 'YOLOv8: Active';
+        yoloBadge.classList.add('ready');
+      } catch (err) {
+        state.yoloReady = false;
+        yoloBadge.textContent = 'YOLOv8: Standby (Use Sim or Load .onnx)';
+        yoloBadge.classList.remove('ready');
+      }
+    }
+
+    document.getElementById('onnxFileInput').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const arrayBuffer = await file.arrayBuffer();
+      await initYoloModel(arrayBuffer);
+    });
+
+    document.getElementById('confSelect').addEventListener('change', (e) => {
+      state.confThreshold = parseFloat(e.target.value);
+    });
+
+    function preprocessFrame(videoEl) {
+      prepCtx.drawImage(videoEl, 0, 0, yoloInputSize, yoloInputSize);
+      const imgData = prepCtx.getImageData(0, 0, yoloInputSize, yoloInputSize).data;
+      const floatData = new Float32Array(3 * yoloInputSize * yoloInputSize);
+      const area = yoloInputSize * yoloInputSize;
+
+      for (let i = 0; i < area; i++) {
+        const idx = i * 4;
+        floatData[i] = imgData[idx] / 255.0;
+        floatData[i + area] = imgData[idx + 1] / 255.0;
+        floatData[i + 2 * area] = imgData[idx + 2] / 255.0;
+      }
+      return new ort.Tensor('float32', floatData, [1, 3, yoloInputSize, yoloInputSize]);
+    }
+
+    function parseYoloOutput(outputTensor) {
+      const data = outputTensor.data;
+      const dims = outputTensor.dims;
+      const numChannels = dims[1];
+      const numAnchors = dims[2];
+
+      let bestBox = null;
+      let bestScore = state.confThreshold;
+      const targetClassIdx = numChannels > 10 ? (4 + 32) : 4;
+
+      for (let i = 0; i < numAnchors; i++) {
+        const score = data[targetClassIdx * numAnchors + i];
+        if (score > bestScore) {
+          bestScore = score;
+          const cx = data[0 * numAnchors + i];
+          const cy = data[1 * numAnchors + i];
+          const w = data[2 * numAnchors + i];
+          const h = data[3 * numAnchors + i];
+          bestBox = { cx, cy, w, h, score };
+        }
+      }
+      return bestBox;
+    }
+
+    async function trackingLoop() {
+      if (state.stream && video.readyState >= 2) {
+        if (overlayCanvas.width !== video.clientWidth || overlayCanvas.height !== video.clientHeight) {
+          overlayCanvas.width = video.clientWidth;
+          overlayCanvas.height = video.clientHeight;
+        }
+        overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+
+        const guideX = overlayCanvas.width * 0.5;
+        const guideY = overlayCanvas.height * 0.78;
+        overlayCtx.strokeStyle = 'rgba(0, 230, 118, 0.45)';
+        overlayCtx.lineWidth = 2;
+        overlayCtx.setLineDash([6, 4]);
+        overlayCtx.strokeRect(guideX - 45, guideY - 45, 90, 90);
+        overlayCtx.setLineDash([]);
+
+        if (state.yoloReady && !state.yoloBusy) {
+          state.yoloBusy = true;
+          try {
+            const inputTensor = preprocessFrame(video);
+            const feeds = {};
+            feeds[state.yoloSession.inputNames[0]] = inputTensor;
+            const results = await state.yoloSession.run(feeds);
+            const output = results[state.yoloSession.outputNames[0]];
+            const box = parseYoloOutput(output);
+
+            if (box) {
+              const scaleX = overlayCanvas.width / yoloInputSize;
+              const scaleY = overlayCanvas.height / yoloInputSize;
+              const bx = box.cx * scaleX;
+              const by = box.cy * scaleY;
+              const bw = box.w * scaleX;
+              const bh = box.h * scaleY;
+
+              overlayCtx.strokeStyle = '#00e676';
+              overlayCtx.lineWidth = 2.5;
+              overlayCtx.strokeRect(bx - bw / 2, by - bh / 2, bw, bh);
+              overlayCtx.fillStyle = '#00e676';
+              overlayCtx.font = 'bold 11px sans-serif';
+              overlayCtx.fillText(`BALL ${Math.round(box.score * 100)}%`, bx - bw / 2, by - bh / 2 - 5);
+
+              processBallTrackPoint(box.cx, box.cy, (box.w + box.h) * 0.5);
+            }
+          } catch (e) {}
+          state.yoloBusy = false;
+        }
+
+        if (state.ballHistory.length > 1) {
+          const scaleX = overlayCanvas.width / yoloInputSize;
+          const scaleY = overlayCanvas.height / yoloInputSize;
+          overlayCtx.beginPath();
+          state.ballHistory.forEach((pt, idx) => {
+            const px = pt.x * scaleX;
+            const py = pt.y * scaleY;
+            if (idx === 0) overlayCtx.moveTo(px, py);
+            else overlayCtx.lineTo(px, py);
+          });
+          overlayCtx.strokeStyle = '#ffab00';
+          overlayCtx.lineWidth = 3;
+          overlayCtx.stroke();
+        }
+      }
+      requestAnimationFrame(trackingLoop);
+    }
+
+    function processBallTrackPoint(cx, cy, radiusPx) {
+      const now = performance.now();
+      if (now < state.shotCooldownUntil) return;
+
+      state.ballHistory = state.ballHistory.filter(p => now - p.t < 350);
+      state.ballHistory.push({ x: cx, y: cy, t: now, r: radiusPx });
+
+      if (state.ballHistory.length >= 3) {
+        const p0 = state.ballHistory[0];
+        const pLast = state.ballHistory[state.ballHistory.length - 1];
+        const dtSec = (pLast.t - p0.t) / 1000;
+
+        if (dtSec > 0.025) {
+          const dx = pLast.x - p0.x;
+          const dy = p0.y - pLast.y;
+          const distPx = Math.hypot(dx, dy);
+
+          if (dy > 42 && distPx > 45) {
+            state.shotCooldownUntil = now + 2200;
+
+            const clubName = clubSelect.value;
+            const clubBase = CLUB_DATA[clubName];
+
+            const pxPerSec = distPx / dtSec;
+            const rawMph = (pxPerSec / state.cameraCalibrationPxPerMeter) * 2.23694 * 22;
+            const ballSpeedMph = Math.round(Math.max(45, Math.min(215, rawMph)));
+
+            const speedRatio = ballSpeedMph / clubBase.speed;
+            const carryYds = Math.max(20, Math.round(clubBase.carry * Math.pow(speedRatio, 1.35)));
+            const totalYds = carryYds + Math.round(clubBase.roll * speedRatio);
+
+            const pMid = state.ballHistory[Math.floor(state.ballHistory.length / 2)];
+            const expectedMidX = (p0.x + pLast.x) * 0.5;
+            const curveDeflection = pMid.x - expectedMidX;
+            const curveDeg = Math.max(-18, Math.min(18, Math.round(curveDeflection * 0.45)));
+
+            const startDirYds = Math.round((dx / yoloInputSize) * carryYds * 0.85);
+            const curveYds = Math.round((curveDeg / 15) * (carryYds * 0.16));
+            const offlineYds = startDirYds + curveYds;
+
+            recordShot(clubName, carryYds, totalYds, ballSpeedMph, offlineYds, curveDeg);
+            state.ballHistory = [];
+          }
+        }
+      }
+    }
+
+    // =========================================================
+    // 3. SHOT SHAPE CLASSIFICATION (DRAW, FADE, HOOK, SLICE)
+    // =========================================================
+    function classifyShotShape(curveDeg, offlineYds) {
+      if (curveDeg <= -10) return { label: 'Hook', color: '#ff5252' };
+      if (curveDeg <= -3)  return { label: 'Draw', color: '#00e676' };
+      if (curveDeg >= 10)  return { label: 'Slice', color: '#ff5252' };
+      if (curveDeg >= 3)   return { label: 'Fade', color: '#40c4ff' };
+      if (offlineYds < -8) return { label: 'Pull', color: '#ffab00' };
+      if (offlineYds > 8)  return { label: 'Push', color: '#ffab00' };
+      return { label: 'Straight', color: '#00e676' };
+    }
+
+    // =========================================================
+    // 4. UI & LAYOUT CONTROLS
+    // =========================================================
     const layoutToggleBtn = document.getElementById('layoutToggleBtn');
     layoutToggleBtn.addEventListener('click', () => {
       state.isDesktop = !state.isDesktop;
@@ -604,7 +932,6 @@
       resizeRadar();
     });
 
-    // --- Settings Modal Logic ---
     const settingsModal = document.getElementById('settingsModal');
     document.getElementById('openSettingsBtn').addEventListener('click', () => {
       settingsModal.classList.add('open');
@@ -616,7 +943,6 @@
       if (e.target === settingsModal) settingsModal.classList.remove('open');
     });
 
-    // Units Toggle inside Settings
     const unitYardsBtn = document.getElementById('unitYardsBtn');
     const unitMetersBtn = document.getElementById('unitMetersBtn');
 
@@ -633,7 +959,9 @@
     unitYardsBtn.addEventListener('click', () => setUnit('yards'));
     unitMetersBtn.addEventListener('click', () => setUnit('meters'));
 
-    // --- Camera & Hardware Controls ---
+    // =========================================================
+    // 5. CAMERA HARDWARE & CONSTRAINTS
+    // =========================================================
     async function startCamera() {
       if (state.stream) {
         state.stream.getTracks().forEach(t => t.stop());
@@ -685,9 +1013,7 @@
 
       try {
         await track.applyConstraints({ advanced: [advanced] });
-      } catch (e) {
-        // Fallback silently if device browser locks manual sensor controls
-      }
+      } catch (e) {}
     }
 
     document.getElementById('startCamBtn').addEventListener('click', startCamera);
@@ -698,7 +1024,9 @@
     document.getElementById('shutterSelect').addEventListener('change', applyCameraConstraints);
     document.getElementById('isoSelect').addEventListener('change', applyCameraConstraints);
 
-    // --- Game Modes & Green Logic ---
+    // =========================================================
+    // 6. GAME MODES & TARGET GREEN LOGIC
+    // =========================================================
     function randomizeGreen() {
       const dist = Math.floor(Math.random() * 180) + 65;
       const maxSpread = dist * 0.45;
@@ -737,7 +1065,9 @@
       }
     });
 
-    // --- Wide Radar Coordinate Mapping ---
+    // =========================================================
+    // 7. WIDE RADAR & CURVED SHOT TRACER RENDERING
+    // =========================================================
     function resizeRadar() {
       const rect = radarCanvas.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
@@ -788,7 +1118,7 @@
       const pos = getPointerPos(e);
       const greenPx = yardsToCanvas(state.green.x, state.green.y);
       const dist = Math.hypot(pos.x - greenPx.x, pos.y - greenPx.y);
-      if (dist <= 36) {
+      if (dist <= 38) {
         state.isDraggingGreen = true;
         radarCanvas.setPointerCapture(e.pointerId);
       }
@@ -808,7 +1138,6 @@
       state.isDraggingGreen = false;
     });
 
-    // --- Render Wide Radar ---
     function drawRadar() {
       const w = radarCanvas.clientWidth;
       const h = radarCanvas.clientHeight;
@@ -832,7 +1161,7 @@
       ctx.stroke();
       ctx.restore();
 
-      // 2. Distance Arcs (50, 100, 150, 200, 250, 300 yds)
+      // 2. Distance Arcs
       ctx.font = '11px sans-serif';
       ctx.textAlign = 'center';
       for (let d = 50; d <= 300; d += 50) {
@@ -868,13 +1197,11 @@
       if (state.gameMode === 'random' || state.gameMode === 'drag') {
         const gPos = yardsToCanvas(state.green.x, state.green.y);
 
-        // Fringe
         ctx.beginPath();
         ctx.ellipse(gPos.x, gPos.y, 26, 18, 0, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(0, 180, 90, 0.35)';
         ctx.fill();
 
-        // Putting Surface
         ctx.beginPath();
         ctx.ellipse(gPos.x, gPos.y, 20, 13, 0, 0, Math.PI * 2);
         ctx.fillStyle = '#00e676';
@@ -883,7 +1210,6 @@
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
-        // Flagstick & Pin
         ctx.beginPath();
         ctx.moveTo(gPos.x, gPos.y);
         ctx.lineTo(gPos.x, gPos.y - 22);
@@ -905,18 +1231,37 @@
         }
       }
 
-      // 5. Shot Tracers & Landing Dots
+      // 5. Shot Tracers with Realistic Shot Shape Curves (Draw, Fade, Hook, Slice)
       state.shots.forEach((shot, idx) => {
         const isLatest = idx === state.shots.length - 1;
-        const landPt = yardsToCanvas(shot.offline, shot.total);
-        const ctrlPt = yardsToCanvas(shot.offline * 0.45, shot.carry * 0.55);
+        const carryPt = yardsToCanvas(shot.offline, shot.carry);
+        const landPt = yardsToCanvas(shot.offline + (shot.curveDeg * 0.25), shot.total);
+
+        const bendOffsetYds = -shot.curveDeg * (shot.carry * 0.024);
+        const midX = (shot.offline * 0.48) + bendOffsetYds;
+        const midY = shot.carry * 0.58;
+        const ctrlPt = yardsToCanvas(midX, midY);
 
         ctx.beginPath();
         ctx.moveTo(origin.x, origin.y);
-        ctx.quadraticCurveTo(ctrlPt.x, ctrlPt.y - 25, landPt.x, landPt.y);
-        ctx.strokeStyle = isLatest ? '#00e676' : 'rgba(255, 255, 255, 0.25)';
+        ctx.quadraticCurveTo(ctrlPt.x, ctrlPt.y, carryPt.x, carryPt.y);
+        ctx.strokeStyle = isLatest ? shot.shape.color : 'rgba(255, 255, 255, 0.25)';
         ctx.lineWidth = isLatest ? 3 : 1.5;
         ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(carryPt.x, carryPt.y);
+        ctx.lineTo(landPt.x, landPt.y);
+        ctx.strokeStyle = isLatest ? 'rgba(255, 255, 255, 0.7)' : 'rgba(255, 255, 255, 0.15)';
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.beginPath();
+        ctx.arc(carryPt.x, carryPt.y, isLatest ? 4 : 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = isLatest ? shot.shape.color : 'rgba(255, 255, 255, 0.4)';
+        ctx.fill();
 
         ctx.beginPath();
         ctx.arc(landPt.x, landPt.y, isLatest ? 5 : 3.5, 0, Math.PI * 2);
@@ -925,23 +1270,32 @@
       });
     }
 
-    // --- Shot Recording & Simulation ---
-    function recordShot(clubName, carryYds, totalYds, ballSpeedMph, offlineYds) {
+    // =========================================================
+    // 8. SHOT RECORDING, SIMULATION, HISTORY & CSV EXPORT
+    // =========================================================
+    function recordShot(clubName, carryYds, totalYds, ballSpeedMph, offlineYds, curveDeg = 0) {
+      const shape = classifyShotShape(curveDeg, offlineYds);
+      const finalOffline = Math.round(offlineYds + (curveDeg * 0.25));
+
       let proximityYds = null;
       if (state.gameMode === 'random' || state.gameMode === 'drag') {
-        const dx = offlineYds - state.green.x;
+        const dx = finalOffline - state.green.x;
         const dy = totalYds - state.green.y;
         proximityYds = Math.round(Math.hypot(dx, dy));
       }
 
       const shot = {
         id: state.shots.length + 1,
+        timestamp: new Date().toISOString(),
         club: clubName,
         carry: carryYds,
         total: totalYds,
         speed: ballSpeedMph,
-        offline: offlineYds,
-        proximity: proximityYds
+        offline: finalOffline,
+        curveDeg: curveDeg,
+        shape: shape,
+        proximity: proximityYds,
+        mode: state.gameMode
       };
 
       state.shots.push(shot);
@@ -952,7 +1306,7 @@
       if (state.gameMode === 'random') {
         setTimeout(() => {
           randomizeGreen();
-        }, 1400);
+        }, 1500);
       }
     }
 
@@ -962,6 +1316,8 @@
         document.getElementById('valCarry').textContent = '--';
         document.getElementById('valTotal').textContent = '--';
         document.getElementById('valSpeed').textContent = '--';
+        document.getElementById('valShape').textContent = '--';
+        document.getElementById('valCurve').textContent = '0° curve';
         document.getElementById('valFourth').textContent = '--';
         return;
       }
@@ -969,6 +1325,11 @@
       document.getElementById('valCarry').textContent = formatDist(latest.carry);
       document.getElementById('valTotal').textContent = formatDist(latest.total);
       document.getElementById('valSpeed').textContent = latest.speed;
+
+      const shapeEl = document.getElementById('valShape');
+      shapeEl.textContent = latest.shape.label;
+      shapeEl.style.color = latest.shape.color;
+      document.getElementById('valCurve').textContent = `${latest.curveDeg > 0 ? '+' : ''}${latest.curveDeg}° curve`;
 
       if (latest.proximity !== null) {
         document.getElementById('fourthMetricLabel').textContent = 'To Pin';
@@ -983,17 +1344,19 @@
     }
 
     function renderHistory() {
+      document.getElementById('shotCountLabel').textContent = state.shots.length;
       const tbody = document.getElementById('shotHistoryBody');
       tbody.innerHTML = '';
       [...state.shots].reverse().forEach(s => {
         const tr = document.createElement('tr');
         const fourthCol = s.proximity !== null
-          ? `${formatDist(s.proximity)}${unitSuffix()} from pin`
+          ? `${formatDist(s.proximity)}${unitSuffix()} pin`
           : `${s.offline >= 0 ? 'R' : 'L'} ${formatDist(Math.abs(s.offline))}${unitSuffix()}`;
 
         tr.innerHTML = `
           <td>${s.id}</td>
           <td><strong>${s.club}</strong></td>
+          <td><span class="shape-pill" style="color:${s.shape.color}">${s.shape.label}</span></td>
           <td>${formatDist(s.carry)}${unitSuffix()}</td>
           <td>${formatDist(s.total)}${unitSuffix()}</td>
           <td>${fourthCol}</td>
@@ -1001,6 +1364,61 @@
         tbody.appendChild(tr);
       });
     }
+
+    // Export CSV Functionality
+    function exportShotsToCSV() {
+      if (state.shots.length === 0) {
+        alert('No shots recorded yet. Hit or simulate a shot first!');
+        return;
+      }
+
+      const unit = unitSuffix();
+      const headers = [
+        'Shot #',
+        'Timestamp',
+        'Club',
+        'Shape',
+        'Curve (deg)',
+        `Carry (${unit})`,
+        `Total (${unit})`,
+        'Ball Speed (mph)',
+        `Offline (${unit})`,
+        `Proximity to Pin (${unit})`,
+        'Game Mode'
+      ];
+
+      const rows = state.shots.map(s => [
+        s.id,
+        s.timestamp,
+        `"${s.club}"`,
+        s.shape.label,
+        s.curveDeg,
+        formatDist(s.carry),
+        formatDist(s.total),
+        s.speed,
+        formatDist(s.offline),
+        s.proximity !== null ? formatDist(s.proximity) : '',
+        s.mode
+      ]);
+
+      const csvContent = [
+        headers.join(','),
+        ...rows.map(r => r.join(','))
+      ].join('\n');
+
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      link.href = url;
+      link.setAttribute('download', `yard-launch-session-${dateStr}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    }
+
+    document.getElementById('exportCsvBtn').addEventListener('click', exportShotsToCSV);
 
     document.getElementById('simShotBtn').addEventListener('click', () => {
       const clubName = clubSelect.value;
@@ -1010,11 +1428,13 @@
       const total = carry + base.roll;
       const speed = Math.round(base.speed + variance * 0.5);
 
+      const curveDeg = Math.round((Math.random() * 2 - 1) * 14);
       const aimX = (state.gameMode === 'free') ? 0 : state.green.x;
-      const dispersion = Math.round((Math.random() - 0.5) * (carry * 0.22));
-      const offline = aimX + dispersion;
+      const startDispersion = Math.round((Math.random() - 0.5) * (carry * 0.14));
+      const curveDrift = Math.round((curveDeg / 14) * (carry * 0.14));
+      const offline = aimX + startDispersion + curveDrift;
 
-      recordShot(clubName, carry, total, speed, offline);
+      recordShot(clubName, carry, total, speed, offline, curveDeg);
     });
 
     document.getElementById('clearShotsBtn').addEventListener('click', () => {
@@ -1024,8 +1444,10 @@
       drawRadar();
     });
 
-    // Initial render
+    // Boot App
     resizeRadar();
+    initYoloModel('./yolov8n.onnx');
+    requestAnimationFrame(trackingLoop);
   </script>
 </body>
 </html>
