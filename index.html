@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>YardLaunch Golf Radar</title>
+<style>
+  :root {
+    --bg: #070d0a;
+    --panel: #0e1913;
+    --panel-border: #1e3528;
+    --accent: #00e676;
+    --accent-dim: rgba(0, 230, 118, 0.15);
+    --gold: #ffd54f;
+    --cyan: #00e5ff;
+    --danger: #ff5252;
+    --text: #eef7f2;
+    --muted: #84a593;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 16px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--panel-border);
+  }
+  .brand { font-weight: 800; font-size: 1.1rem; letter-spacing: 0.5px; display: flex; align-items: center; gap: 8px; }
+  .brand span { color: var(--accent); }
+  .badge {
+    font-size: 0.72rem;
+    padding: 3px 8px;
+    border-radius: 99px;
+    background: var(--accent-dim);
+    color: var(--accent);
+    border: 1px solid rgba(0,230,118,0.35);
+    font-weight: 700;
+  }
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 12px;
+    padding: 12px;
+    max-width: 1280px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  @media (max-width: 860px) {
+    .main-grid { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 14px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .card-header {
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--panel-border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+  }
+  .radar-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 11;
+    background: #041109;
+  }
+  canvas#radarCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .live-overlay {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    right: 12px;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+  .live-pill {
+    background: rgba(5, 16, 10, 0.82);
+    border: 1px solid rgba(0, 230, 118, 0.35);
+    padding: 5px 10px;
+    border-radius: 8px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    backdrop-filter: blur(4px);
+  }
+  .metrics-bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    padding: 10px 12px;
+    background: #0a140f;
+    border-top: 1px solid var(--panel-border);
+  }
+  .metric {
+    background: #102018;
+    border: 1px solid #1d3629;
+    border-radius: 10px;
+    padding: 8px;
+    text-align: center;
+  }
+  .metric-label { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .metric-val { font-size: 1.25rem; font-weight: 800; color: var(--text); margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .metric-val.highlight { color: var(--accent); }
+  .cam-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    background: #020503;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  video#camVideo, canvas#camOverlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  canvas#camOverlay { pointer-events: none; }
+  .cam-hud {
+    position: absolute;
+    bottom: 8px;
+    left: 8px;
+    right: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: space-between;
+    align-items: center;
+    background: rgba(4, 12, 8, 0.84);
+    border: 1px solid rgba(255,255,255,0.12);
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 0.73rem;
+  }
+  .hud-tag { color: var(--cyan); font-weight: 700; }
+  .hud-tag.warn { color: var(--gold); }
+  .shutter-panel {
+    padding: 10px 12px;
+    background: #0b1611;
+    border-top: 1px solid var(--panel-border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .shutter-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .toggle-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .toggle-label input { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
+  .shutter-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  select, button {
+    background: #14281e;
+    color: var(--text);
+    border: 1px solid #284b39;
+    border-radius: 9px;
+    padding: 8px 11px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: 0.15s ease;
+  }
+  button:hover, select:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #03150b; border-color: var(--accent); }
+  button.primary:hover { filter: brightness(1.08); }
+  button.danger { background: rgba(255,82,82,0.18); border-color: var(--danger); color: #ff8a80; }
+  button.gold { background: rgba(255,213,79,0.16); border-color: var(--gold); color: var(--gold); }
+  .actions-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    padding: 12px;
+    border-top: 1px solid var(--panel-border);
+  }
+  @media (max-width: 480px) {
+    .actions-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  .club-bar {
+    display: flex;
+    gap: 6px;
+    padding: 10px 12px;
+    overflow-x: auto;
+    border-top: 1px solid var(--panel-border);
+    background: #0a140f;
+  }
+  .club-btn {
+    padding: 6px 10px;
+    font-size: 0.78rem;
+    border-radius: 8px;
+    white-space: nowrap;
+  }
+  .club-btn.active {
+    background: var(--accent);
+    color: #03150b;
+    border-color: var(--accent);
+  }
+  .status-msg {
+    font-size: 0.75rem;
+    color: var(--muted);
+    line-height: 1.35;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">⛳ Yard<span>Launch</span></div>
+  <div style="display:flex; gap:8px; align-items:center;">
+    <span class="badge" id="fpsBadge">0 FPS</span>
+    <span class="badge" id="unitBadge" style="cursor:pointer;" onclick="toggleUnits()">YARDS</span>
+  </div>
+</header>
+
+<div class="main-grid">
+  <!-- LEFT: VIVID RADAR & REAL-TIME BALL FLIGHT -->
+  <div class="card">
+    <div class="card-header">
+      <span>Stadium Fairway Radar</span>
+      <span id="flightStatus" style="color:var(--accent);">READY ON TEE</span>
+    </div>
+    <div class="radar-wrap">
+      <canvas id="radarCanvas"></canvas>
+      <div class="live-overlay">
+        <div class="live-pill" id="liveDistPill">CARRY: 0 yds</div>
+        <div class="live-pill" id="liveApexPill">APEX: 0 ft</div>
+      </div>
+    </div>
+    <div class="metrics-bar">
+      <div class="metric">
+        <div class="metric-label">Carry</div>
+        <div class="metric-val highlight" id="valCarry">0</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Total</div>
+        <div class="metric-val" id="valTotal">0</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Ball Speed</div>
+        <div class="metric-val" id="valSpeed">0</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Launch</div>
+        <div class="metric-val" id="valLaunch">0°</div>
+      </div>
+    </div>
+    <div class="club-bar" id="clubBar"></div>
+  </div>
+
+  <!-- RIGHT: HIGH-SPEED CAMERA & CONTROLS -->
+  <div class="card">
+    <div class="card-header">
+      <span>High-Speed Optical Tracker</span>
+      <span id="armBadge" style="color:var(--gold);">STANDBY</span>
+    </div>
+    <div class="cam-wrap">
+      <video id="camVideo" playsinline muted autoplay></video>
+      <canvas id="camOverlay"></canvas>
+      <div class="cam-hud">
+        <span class="hud-tag" id="hudFps">FPS: --</span>
+        <span class="hud-tag" id="hudShutter">SHUTTER: AUTO</span>
+        <span class="hud-tag warn" id="hudCap">HW: IDLE</span>
+      </div>
+    </div>
+
+    <!-- IN-APP HIGH-SPEED SHUTTER PANEL -->
+    <div class="shutter-panel">
+      <div class="shutter-row">
+        <label class="toggle-label">
+          <input type="checkbox" id="highSpeedToggle" checked onchange="applyCameraSpeedSettings()">
+          ⚡ High-Speed Anti-Blur Shutter
+        </label>
+        <div class="shutter-controls">
+          <select id="shutterSelect" onchange="applyCameraSpeedSettings()">
+            <option value="1000">1/1000s (Indoor Bright)</option>
+            <option value="2000" selected>1/2000s (Balanced)</option>
+            <option value="4000">1/4000s (Outdoor Sun)</option>
+            <option value="500">1/500s (Dim Light)</option>
+          </select>
+          <select id="isoSelect" onchange="applyCameraSpeedSettings()">
+            <option value="auto" selected>ISO Auto</option>
+            <option value="800">ISO 800</option>
+            <option value="1600">ISO 1600</option>
+            <option value="3200">ISO 3200</option>
+          </select>
+        </div>
+      </div>
+      <div class="status-msg" id="shutterInfo">
+        Start camera to lock 60–120 FPS & fast manual exposure on supported Android Chrome devices.
+      </div>
+    </div>
+
+    <!-- 6 ACTION BUTTONS -->
+    <div class="actions-grid">
+      <button class="primary" id="btnCam" onclick="toggleCamera()">📷 Start Camera</button>
+      <button id="btnArm" onclick="toggleArm()">🎯 Arm Tracker</button>
+      <button class="gold" onclick="triggerTestShot()">⚡ Test Shot</button>
+      <button id="btnFlip" onclick="flipCamera()">🔄 Flip Cam</button>
+      <button id="btnUnit" onclick="toggleUnits()">📏 Yds / M</button>
+      <button class="danger" onclick="resetRadar()">🗑️ Clear</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// --- STATE ---
+let useYards = true;
+let stream = null;
+let videoTrack = null;
+let facingMode = "environment";
+let isArmed = false;
+let selectedClub = { name: "Driver", loft: 11.5, speedMult: 1.0 };
+
+const CLUBS = [
+  { name: "Driver", loft: 11.5, speedMult: 1.00 },
+  { name: "3 Wood", loft: 15.0, speedMult: 0.94 },
+  { name: "5 Iron", loft: 21.0, speedMult: 0.84 },
+  { name: "7 Iron", loft: 27.0, speedMult: 0.78 },
+  { name: "9 Iron", loft: 34.0, speedMult: 0.71 },
+  { name: "PW", loft: 41.0, speedMult: 0.65 },
+  { name: "SW", loft: 52.0, speedMult: 0.56 }
+];
+
+// Shot & Animation State
+let shots = [];
+let activeFlight = null;
+let animFrameId = null;
+
+// Optical motion & FPS tracking
+let prevFrameData = null;
+let offscreen = document.createElement("canvas");
+let offCtx = offscreen.getContext("2d", { willReadFrequently: true });
+let frameCount = 0;
+let lastFpsTime = performance.now();
+let measuredFps = 0;
+let cooldownUntil = 0;
+
+// --- INIT CLUBS ---
+const clubBar = document.getElementById("clubBar");
+CLUBS.forEach((c, idx) => {
+  const b = document.createElement("button");
+  b.className = "club-btn" + (idx === 0 ? " active" : "");
+  b.textContent = c.name;
+  b.onclick = () => {
+    document.querySelectorAll(".club-btn").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    selectedClub = c;
+  };
+  clubBar.appendChild(b);
+});
+
+// --- CAMERA & HIGH-SPEED SHUTTER ---
+async function toggleCamera() {
+  const btn = document.getElementById("btnCam");
+  if (stream) {
+    stream.getTracks().forEach(t => t.stop());
+    stream = null;
+    videoTrack = null;
+    document.getElementById("camVideo").srcObject = null;
+    btn.textContent = "📷 Start Camera";
+    document.getElementById("hudFps").textContent = "FPS: --";
+    document.getElementById("hudShutter").textContent = "SHUTTER: AUTO";
+    document.getElementById("hudCap").textContent = "HW: IDLE";
+    document.getElementById("fpsBadge").textContent = "0 FPS";
+    return;
+  }
+
+  try {
+    const highSpeed = document.getElementById("highSpeedToggle").checked;
+    const constraints = {
+      audio: false,
+      video: {
+        facingMode: { ideal: facingMode },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+        frameRate: highSpeed ? { ideal: 120, min: 60 } : { ideal: 60, min: 30 }
+      }
+    };
+    stream = await navigator.mediaDevices.getUserMedia(constraints);
+    const video = document.getElementById("camVideo");
+    video.srcObject = stream;
+    await video.play();
+    videoTrack = stream.getVideoTracks()[0];
+    btn.textContent = "⏹ Stop Camera";
+
+    await applyCameraSpeedSettings();
+    startVisionLoop();
+  } catch (err) {
+    document.getElementById("shutterInfo").textContent = "Camera error: " + err.message;
+  }
+}
+
+async function applyCameraSpeedSettings() {
+  if (!videoTrack) return;
+  const highSpeed = document.getElementById("highSpeedToggle").checked;
+  const shutterDenom = parseInt(document.getElementById("shutterSelect").value, 10);
+  const isoChoice = document.getElementById("isoSelect").value;
+  const infoEl = document.getElementById("shutterInfo");
+  const hudShutter = document.getElementById("hudShutter");
+  const hudCap = document.getElementById("hudCap");
+
+  const caps = videoTrack.getCapabilities ? videoTrack.getCapabilities() : {};
+  const advConstraints = {};
+  let statusParts = [];
+
+  // 1. Frame rate boost
+  try {
+    const targetFps = highSpeed ? (caps.frameRate?.max ? Math.min(120, caps.frameRate.max) : 60) : 30;
+    await videoTrack.applyConstraints({ frameRate: { ideal: targetFps } });
+    statusParts.push(`Target ${targetFps} FPS`);
+  } catch (e) {}
+
+  // 2. Manual Shutter Speed (exposureTime in 100-microsecond units on Chrome Android, or microseconds depending on spec)
+  if (highSpeed && caps.exposureMode && caps.exposureMode.includes("manual") && caps.exposureTime) {
+    // Chrome Android uses units of 100 microseconds (e.g., 1s = 10000). Check range to adapt scale safely.
+    const minExp = caps.exposureTime.min;
+    const maxExp = caps.exposureTime.max;
+    const scale = maxExp > 100000 ? 1000000 : 10000;
+    let desiredExp = Math.round(scale / shutterDenom);
+    desiredExp = Math.max(minExp, Math.min(maxExp, desiredExp));
+
+    advConstraints.exposureMode = "manual";
+    advConstraints.exposureTime = desiredExp;
+
+    if (isoChoice !== "auto" && caps.iso) {
+      const targetIso = Math.max(caps.iso.min, Math.min(caps.iso.max, parseInt(isoChoice, 10)));
+      advConstraints.iso = targetIso;
+    }
+
+    try {
+      await videoTrack.applyConstraints({ advanced: [advConstraints] });
+      hudShutter.textContent = `SHUTTER: 1/${shutterDenom}s`;
+      hudCap.textContent = "HW: MANUAL LOCK";
+      hudCap.classList.remove("warn");
+      statusParts.push(`Manual shutter locked at 1/${shutterDenom}s`);
+    } catch (err) {
+      hudShutter.textContent = "SHUTTER: AUTO (FALLBACK)";
+      hudCap.textContent = "HW: RESTRICTED";
+      statusParts.push("Manual shutter rejected by device; using high-FPS auto.");
+    }
+  } else {
+    // Revert to continuous auto exposure
+    if (caps.exposureMode && caps.exposureMode.includes("continuous")) {
+      try {
+        await videoTrack.applyConstraints({ advanced: [{ exposureMode: "continuous" }] });
+      } catch (e) {}
+    }
+    hudShutter.textContent = highSpeed ? "SHUTTER: HIGH-FPS AUTO" : "SHUTTER: STD AUTO";
+    hudCap.textContent = caps.exposureTime ? "HW: READY" : "HW: NO MANUAL EXP";
+    statusParts.push(highSpeed
+      ? "Browser does not expose manual exposureTime; using max FPS + bright-zone auto shutter."
+      : "Standard auto shutter active.");
+  }
+
+  infoEl.textContent = statusParts.join(" • ");
+}
+
+function flipCamera() {
+  facingMode = facingMode === "environment" ? "user" : "environment";
+  if (stream) {
+    toggleCamera().then(() => toggleCamera());
+  }
+}
+
+function toggleArm() {
+  isArmed = !isArmed;
+  const badge = document.getElementById("armBadge");
+  const btn = document.getElementById("btnArm");
+  if (isArmed) {
+    badge.textContent = "ARMED • WATCHING TEE";
+    badge.style.color = "var(--accent)";
+    btn.classList.add("primary");
+  } else {
+    badge.textContent = "STANDBY";
+    badge.style.color = "var(--gold)";
+    btn.classList.remove("primary");
+  }
+}
+
+// --- OPTICAL MOTION & FPS LOOP ---
+function startVisionLoop() {
+  const video = document.getElementById("camVideo");
+  const overlay = document.getElementById("camOverlay");
+  const oCtx = overlay.getContext("2d");
+
+  function processFrame(now) {
+    if (!stream) return;
+
+    // Measure true FPS
+    frameCount++;
+    if (now - lastFpsTime >= 500) {
+      measuredFps = Math.round((frameCount * 1000) / (now - lastFpsTime));
+      frameCount = 0;
+      lastFpsTime = now;
+      document.getElementById("fpsBadge").textContent = `${measuredFps} FPS`;
+      document.getElementById("hudFps").textContent = `FPS: ${measuredFps}`;
+    }
+
+    if (video.readyState >= 2) {
+      overlay.width = video.videoWidth || 640;
+      overlay.height = video.videoHeight || 360;
+      oCtx.clearRect(0, 0, overlay.width, overlay.height);
+
+      // Draw hitting zone reticle
+      const zx = overlay.width * 0.35;
+      const zy = overlay.height * 0.30;
+      const zw = overlay.width * 0.30;
+      const zh = overlay.height * 0.45;
+
+      oCtx.strokeStyle = isArmed ? "#00e676" : "rgba(255,213,79,0.7)";
+      oCtx.lineWidth = 3;
+      oCtx.setLineDash([10, 6]);
+      oCtx.strokeRect(zx, zy, zw, zh);
+      oCtx.setLineDash([]);
+
+      // Motion detection inside hitting zone when armed
+      offscreen.width = 160;
+      offscreen.height = 90;
+      offCtx.drawImage(video, 0, 0, 160, 90);
+      const frame = offCtx.getImageData(56, 27, 48, 40).data;
+
+      if (prevFrameData && isArmed && now > cooldownUntil) {
+        let diffPixels = 0;
+        let weightedX = 0;
+        let weightedY = 0;
+        for (let i = 0; i < frame.length; i += 4) {
+          const lum1 = (frame[i] + frame[i+1] + frame[i+2]) / 3;
+          const lum2 = (prevFrameData[i] + prevFrameData[i+1] + prevFrameData[i+2]) / 3;
+          const delta = Math.abs(lum1 - lum2);
+          if (delta > 42 && lum1 > 110) {
+            diffPixels++;
+            const pIdx = i / 4;
+            weightedX += (pIdx % 48);
+            weightedY += Math.floor(pIdx / 48);
+          }
+        }
+        // Trigger shot on fast white object crossing zone
+        if (diffPixels > 18) {
+          cooldownUntil = now + 2600;
+          const normRatio = Math.min(1.25, Math.max(0.75, diffPixels / 45));
+          const baseSpeedMph = 148 * selectedClub.speedMult * normRatio;
+          const launchDeg = selectedClub.loft + (Math.random() * 3 - 1.5);
+          const sideDeg = ((weightedX / diffPixels) - 24) * 0.45;
+          launchBall(baseSpeedMph, launchDeg, sideDeg);
+        }
+      }
+      prevFrameData = new Uint8ClampedArray(frame);
+    }
+
+    if (video.requestVideoFrameCallback) {
+      video.requestVideoFrameCallback(processFrame);
+    } else {
+      requestAnimationFrame(processFrame);
+    }
+  }
+
+  if (video.requestVideoFrameCallback) {
+    video.requestVideoFrameCallback(processFrame);
+  } else {
+    requestAnimationFrame(processFrame);
+  }
+}
+
+// --- BALLISTICS & REAL-TIME FLIGHT ---
+function triggerTestShot() {
+  const jitter = 0.94 + Math.random() * 0.12;
+  const speedMph = 152 * selectedClub.speedMult * jitter;
+  const launchDeg = selectedClub.loft + (Math.random() * 2.4 - 1.2);
+  const sideDeg = (Math.random() * 10 - 5);
+  launchBall(speedMph, launchDeg, sideDeg);
+}
+
+function launchBall(ballSpeedMph, launchDeg, sideDeg) {
+  const v0 = ballSpeedMph * 0.44704; // m/s
+  const rad = (launchDeg * Math.PI) / 180;
+  const sideRad = (sideDeg * Math.PI) / 180;
+
+  // Aerodynamic drag-adjusted trajectory model
+  const vx = v0 * Math.cos(rad);
+  const vy = v0 * Math.sin(rad);
+  const g = 9.81;
+  const flightTime = Math.max(2.2, (2 * vy / g) * 0.84);
+  const carryMeters = Math.round((vx * flightTime) * 0.76);
+  const totalMeters = Math.round(carryMeters * (1.06 + (30 - launchDeg) * 0.004));
+  const apexMeters = Math.round(((vy * vy) / (2 * g)) * 0.68);
+  const lateralMeters = Math.round(carryMeters * Math.tan(sideRad));
+
+  activeFlight = {
+    startTime: performance.now(),
+    durationMs: flightTime * 1000,
+    carryMeters,
+    totalMeters,
+    apexMeters,
+    lateralMeters,
+    ballSpeedMph: Math.round(ballSpeedMph),
+    launchDeg: launchDeg.toFixed(1),
+    trail: [],
+    landed: false,
+    rippleStart: 0
+  };
+
+  document.getElementById("flightStatus").textContent = "BALL IN FLIGHT...";
+  document.getElementById("valSpeed").textContent = useYards ? `${Math.round(ballSpeedMph)} mph` : `${Math.round(ballSpeedMph * 1.609)} km/h`;
+  document.getElementById("valLaunch").textContent = `${launchDeg.toFixed(1)}°`;
+  document.getElementById("valCarry").textContent = "0";
+  document.getElementById("valTotal").textContent = "0";
+}
+
+function formatDist(meters) {
+  return useYards ? Math.round(meters * 1.09361) : Math.round(meters);
+}
+function unitShort() {
+  return useYards ? "yds" : "m";
+}
+
+function toggleUnits() {
+  useYards = !useYards;
+  document.getElementById("unitBadge").textContent = useYards ? "YARDS" : "METERS";
+  if (shots.length > 0) {
+    const last = shots[shots.length - 1];
+    document.getElementById("valCarry").textContent = formatDist(last.carryMeters);
+    document.getElementById("valTotal").textContent = formatDist(last.totalMeters);
+    document.getElementById("liveDistPill").textContent = `CARRY: ${formatDist(last.carryMeters)} ${unitShort()}`;
+    document.getElementById("liveApexPill").textContent = `APEX: ${useYards ? Math.round(last.apexMeters * 3.281) + " ft" : last.apexMeters + " m"}`;
+  }
+}
+
+function resetRadar() {
+  shots = [];
+  activeFlight = null;
+  document.getElementById("valCarry").textContent = "0";
+  document.getElementById("valTotal").textContent = "0";
+  document.getElementById("valSpeed").textContent = "0";
+  document.getElementById("valLaunch").textContent = "0°";
+  document.getElementById("liveDistPill").textContent = `CARRY: 0 ${unitShort()}`;
+  document.getElementById("liveApexPill").textContent = useYards ? "APEX: 0 ft" : "APEX: 0 m";
+  document.getElementById("flightStatus").textContent = "READY ON TEE";
+}
+
+// --- VIVID STADIUM FAIRWAY RADAR RENDERER ---
+const radarCanvas = document.getElementById("radarCanvas");
+const rCtx = radarCanvas.getContext("2d");
+
+function projectRadar(distMeters, lateralMeters, heightMeters, w, h) {
+  const maxMeters = 330; // ~360 yds
+  const teeX = w * 0.5;
+  const teeY = h * 0.90;
+  const topY = h * 0.11;
+
+  const t = Math.min(1.08, Math.max(0, distMeters / maxMeters));
+  // Perspective foreshortening
+  const perspT = Math.pow(t, 0.86);
+  const groundY = teeY - perspT * (teeY - topY);
+  const widthScale = 1 - perspT * 0.62;
+  const pxPerMeter = (w * 0.0029) * widthScale;
+  const groundX = teeX + lateralMeters * pxPerMeter;
+  const elevatedY = groundY - heightMeters * (h * 0.0034) * (1 - perspT * 0.35);
+
+  return { groundX, groundY, elevatedY, scale: widthScale };
+}
+
+function drawRadar(now) {
+  const rect = radarCanvas.getBoundingClientRect();
+  if (radarCanvas.width !== Math.floor(rect.width * devicePixelRatio) ||
+      radarCanvas.height !== Math.floor(rect.height * devicePixelRatio)) {
+    radarCanvas.width = Math.floor(rect.width * devicePixelRatio);
+    radarCanvas.height = Math.floor(rect.height * devicePixelRatio);
+  }
+
+  const w = radarCanvas.width;
+  const h = radarCanvas.height;
+  rCtx.clearRect(0, 0, w, h);
+
+  // 1. Deep Stadium Sky & Turf Gradient
+  const bgGrad = rCtx.createLinearGradient(0, 0, 0, h);
+  bgGrad.addColorStop(0, "#051910");
+  bgGrad.addColorStop(0.18, "#082918");
+  bgGrad.addColorStop(1, "#04140c");
+  rCtx.fillStyle = bgGrad;
+  rCtx.fillRect(0, 0, w, h);
+
+  // 2. Vivid Mowed Fairway Trapezoid & Alternating Stripes
+  const bands = 14;
+  for (let i = 0; i < bands; i++) {
+    const d0 = (i / bands) * 330;
+    const d1 = ((i + 1) / bands) * 330;
+    const p0L = projectRadar(d0, -48, 0, w, h);
+    const p0R = projectRadar(d0, 48, 0, w, h);
+    const p1L = projectRadar(d1, -48, 0, w, h);
+    const p1R = projectRadar(d1, 48, 0, w, h);
+
+    rCtx.beginPath();
+    rCtx.moveTo(p0L.groundX, p0L.groundY);
+    rCtx.lineTo(p0R.groundX, p0R.groundY);
+    rCtx.lineTo(p1R.groundX, p1R.groundY);
+    rCtx.lineTo(p1L.groundX, p1L.groundY);
+    rCtx.closePath();
+    rCtx.fillStyle = i % 2 === 0 ? "#0e4627" : "#135932";
+    rCtx.fill();
+  }
+
+  // Glowing Center Fairway Strip
+  const c0L = projectRadar(0, -14, 0, w, h);
+  const c0R = projectRadar(0, 14, 0, w, h);
+  const c1L = projectRadar(330, -14, 0, w, h);
+  const c1R = projectRadar(330, 14, 0, w, h);
+  const centerGrad = rCtx.createLinearGradient(0, h, 0, 0);
+  centerGrad.addColorStop(0, "rgba(0, 230, 118, 0.22)");
+  centerGrad.addColorStop(1, "rgba(0, 229, 255, 0.14)");
+  rCtx.beginPath();
+  rCtx.moveTo(c0L.groundX, c0L.groundY);
+  rCtx.lineTo(c0R.groundX, c0R.groundY);
+  rCtx.lineTo(c1R.groundX, c1R.groundY);
+  rCtx.lineTo(c1L.groundX, c1L.groundY);
+  rCtx.closePath();
+  rCtx.fillStyle = centerGrad;
+  rCtx.fill();
+
+  // Fairway Edge Glow Lines
+  const edgeL0 = projectRadar(0, -48, 0, w, h);
+  const edgeL1 = projectRadar(330, -48, 0, w, h);
+  const edgeR0 = projectRadar(0, 48, 0, w, h);
+  const edgeR1 = projectRadar(330, 48, 0, w, h);
+  rCtx.strokeStyle = "rgba(0, 230, 118, 0.55)";
+  rCtx.lineWidth = 2 * devicePixelRatio;
+  rCtx.beginPath();
+  rCtx.moveTo(edgeL0.groundX, edgeL0.groundY);
+  rCtx.lineTo(edgeL1.groundX, edgeL1.groundY);
+  rCtx.moveTo(edgeR0.groundX, edgeR0.groundY);
+  rCtx.lineTo(edgeR1.groundX, edgeR1.groundY);
+  rCtx.stroke();
+
+  // 3. Distance Arcs & Labels (50m - 300m)
+  const rings = [50, 100, 150, 200, 250, 300];
+  rCtx.font = `700 ${11 * devicePixelRatio}px sans-serif`;
+  rings.forEach(m => {
+    const left = projectRadar(m, -46, 0, w, h);
+    const right = projectRadar(m, 46, 0, w, h);
+    const mid = projectRadar(m, 0, 0, w, h);
+
+    rCtx.strokeStyle = "rgba(255, 255, 255, 0.24)";
+    rCtx.lineWidth = 1.2 * devicePixelRatio;
+    rCtx.setLineDash([6 * devicePixelRatio, 5 * devicePixelRatio]);
+    rCtx.beginPath();
+    rCtx.moveTo(left.groundX, left.groundY);
+    rCtx.quadraticCurveTo(mid.groundX, mid.groundY - 6 * devicePixelRatio, right.groundX, right.groundY);
+    rCtx.stroke();
+    rCtx.setLineDash([]);
+
+    const label = useYards ? `${Math.round(m * 1.09361)}y` : `${m}m`;
+    rCtx.fillStyle = "rgba(220, 255, 235, 0.85)";
+    rCtx.fillText(label, right.groundX + 6 * devicePixelRatio, right.groundY + 4 * devicePixelRatio);
+  });
+
+  // 4. Illuminated Target Green & Pennant Flag at 250m (273y)
+  const greenPos = projectRadar(250, 0, 0, w, h);
+  rCtx.save();
+  rCtx.beginPath();
+  rCtx.ellipse(greenPos.groundX, greenPos.groundY, 26 * devicePixelRatio, 9 * devicePixelRatio, 0, 0, Math.PI * 2);
+  rCtx.fillStyle = "#1de9b6";
+  rCtx.shadowColor = "#00e676";
+  rCtx.shadowBlur = 14 * devicePixelRatio;
+  rCtx.fill();
+  rCtx.restore();
+
+  // Flagstick & Red Pennant
+  rCtx.strokeStyle = "#ffffff";
+  rCtx.lineWidth = 2 * devicePixelRatio;
+  rCtx.beginPath();
+  rCtx.moveTo(greenPos.groundX, greenPos.groundY);
+  rCtx.lineTo(greenPos.groundX, greenPos.groundY - 26 * devicePixelRatio);
+  rCtx.stroke();
+
+  rCtx.fillStyle = "#ff5252";
+  rCtx.beginPath();
+  rCtx.moveTo(greenPos.groundX, greenPos.groundY - 26 * devicePixelRatio);
+  rCtx.lineTo(greenPos.groundX + 14 * devicePixelRatio, greenPos.groundY - 21 * devicePixelRatio);
+  rCtx.lineTo(greenPos.groundX, greenPos.groundY - 16 * devicePixelRatio);
+  rCtx.closePath();
+  rCtx.fill();
+
+  // 5. Tee Box Mat
+  const teePos = projectRadar(0, 0, 0, w, h);
+  rCtx.fillStyle = "#00e676";
+  rCtx.fillRect(teePos.groundX - 18 * devicePixelRatio, teePos.groundY - 5 * devicePixelRatio, 36 * devicePixelRatio, 10 * devicePixelRatio);
+
+  // 6. Past Shot Landing Dots
+  shots.forEach(s => {
+    const p = projectRadar(s.carryMeters, s.lateralMeters, 0, w, h);
+    rCtx.beginPath();
+    rCtx.arc(p.groundX, p.groundY, 4.5 * devicePixelRatio, 0, Math.PI * 2);
+    rCtx.fillStyle = "rgba(255, 213, 79, 0.75)";
+    rCtx.fill();
+  });
+
+  // 7. Real-Time Active Flight Animation
+  if (activeFlight) {
+    const elapsed = now - activeFlight.startTime;
+    const progress = Math.min(1, elapsed / activeFlight.durationMs);
+
+    // Parabolic height curve + lateral drift
+    const curDist = activeFlight.carryMeters * progress;
+    const curLat = activeFlight.lateralMeters * progress;
+    const curHeight = 4 * activeFlight.apexMeters * progress * (1 - progress);
+
+    const pos = projectRadar(curDist, curLat, curHeight, w, h);
+    activeFlight.trail.push({ x: pos.elevatedY, gx: pos.groundX, gy: pos.groundY, ex: pos.groundX, ey: pos.elevatedY });
+
+    // Live UI counters
+    document.getElementById("valCarry").textContent = formatDist(curDist);
+    document.getElementById("liveDistPill").textContent = `CARRY: ${formatDist(curDist)} ${unitShort()}`;
+    const apexVal = useYards ? `${Math.round(curHeight * 3.281)} ft` : `${Math.round(curHeight)} m`;
+    document.getElementById("liveApexPill").textContent = `HEIGHT: ${apexVal}`;
+
+    // Ground Shadow Line
+    rCtx.strokeStyle = "rgba(0, 0, 0, 0.45)";
+    rCtx.lineWidth = 3 * devicePixelRatio;
+    rCtx.beginPath();
+    activeFlight.trail.forEach((pt, idx) => {
+      if (idx === 0) rCtx.moveTo(pt.gx, pt.gy);
+      else rCtx.lineTo(pt.gx, pt.gy);
+    });
+    rCtx.stroke();
+
+    // Neon Tracer Arc
+    if (activeFlight.trail.length > 1) {
+      const tracerGrad = rCtx.createLinearGradient(teePos.groundX, teePos.groundY, pos.groundX, pos.elevatedY);
+      tracerGrad.addColorStop(0, "#ffd54f");
+      tracerGrad.addColorStop(0.5, "#00e5ff");
+      tracerGrad.addColorStop(1, "#00e676");
+
+      rCtx.save();
+      rCtx.strokeStyle = tracerGrad;
+      rCtx.lineWidth = 4 * devicePixelRatio;
+      rCtx.shadowColor = "#00e5ff";
+      rCtx.shadowBlur = 12 * devicePixelRatio;
+      rCtx.beginPath();
+      activeFlight.trail.forEach((pt, idx) => {
+        if (idx === 0) rCtx.moveTo(pt.ex, pt.ey);
+        else rCtx.lineTo(pt.ex, pt.ey);
+      });
+      rCtx.stroke();
+      rCtx.restore();
+    }
+
+    // Ground Shadow Dot
+    rCtx.beginPath();
+    rCtx.ellipse(pos.groundX, pos.groundY, 5 * devicePixelRatio * pos.scale, 2.5 * devicePixelRatio * pos.scale, 0, 0, Math.PI * 2);
+    rCtx.fillStyle = "rgba(0,0,0,0.65)";
+    rCtx.fill();
+
+    // 3D Golf Ball
+    const ballR = Math.max(4, 7.5 * pos.scale) * devicePixelRatio;
+    rCtx.save();
+    rCtx.beginPath();
+    rCtx.arc(pos.groundX, pos.elevatedY, ballR, 0, Math.PI * 2);
+    rCtx.fillStyle = "#ffffff";
+    rCtx.shadowColor = "#ffffff";
+    rCtx.shadowBlur = 10 * devicePixelRatio;
+    rCtx.fill();
+    rCtx.restore();
+
+    // Floating Live Distance Tag beside Ball
+    rCtx.fillStyle = "rgba(4, 18, 11, 0.88)";
+    rCtx.fillRect(pos.groundX + 10 * devicePixelRatio, pos.elevatedY - 14 * devicePixelRatio, 58 * devicePixelRatio, 20 * devicePixelRatio);
+    rCtx.fillStyle = "#00e676";
+    rCtx.font = `800 ${11 * devicePixelRatio}px sans-serif`;
+    rCtx.fillText(`${formatDist(curDist)} ${unitShort()}`, pos.groundX + 14 * devicePixelRatio, pos.elevatedY);
+
+    // Landing Impact & Ripple Pulse
+    if (progress >= 1) {
+      if (!activeFlight.landed) {
+        activeFlight.landed = true;
+        activeFlight.rippleStart = now;
+        shots.push({
+          carryMeters: activeFlight.carryMeters,
+          totalMeters: activeFlight.totalMeters,
+          apexMeters: activeFlight.apexMeters,
+          lateralMeters: activeFlight.lateralMeters
+        });
+        document.getElementById("valCarry").textContent = formatDist(activeFlight.carryMeters);
+        document.getElementById("valTotal").textContent = formatDist(activeFlight.totalMeters);
+        document.getElementById("liveApexPill").textContent = `APEX: ${useYards ? Math.round(activeFlight.apexMeters * 3.281) + " ft" : activeFlight.apexMeters + " m"}`;
+        document.getElementById("flightStatus").textContent = "LANDED";
+      }
+
+      const rippleAge = now - activeFlight.rippleStart;
+      if (rippleAge < 1400) {
+        const rProgress = rippleAge / 1400;
+        rCtx.beginPath();
+        rCtx.arc(pos.groundX, pos.groundY, (8 + rProgress * 36) * devicePixelRatio, 0, Math.PI * 2);
+        rCtx.strokeStyle = `rgba(0, 230, 118, ${1 - rProgress})`;
+        rCtx.lineWidth = 2.5 * devicePixelRatio;
+        rCtx.stroke();
+      }
+    }
+  }
+
+  requestAnimationFrame(drawRadar);
+}
+
+requestAnimationFrame(drawRadar);
+</script>
+</body>
+</html>
