@@ -3,149 +3,161 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Yard Launch — AI Golf Launch Monitor (YOLOv8 + Acoustic)</title>
-  <!-- ONNX Runtime Web for YOLOv8n.onnx Inference -->
-  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.min.js"></script>
+  <title>Yard Launch • AI & Acoustic Golf Launch Monitor</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
   <style>
     :root {
-      --bg: #080c10;
-      --panel: #111821;
-      --panel-light: #1a2430;
-      --accent: #00e676;
-      --accent-dim: rgba(0, 230, 118, 0.15);
-      --cyan: #00e5ff;
-      --text: #f0f4f8;
-      --muted: #8a99ad;
-      --danger: #ff5252;
-      --warn: #ffab00;
-      --border: #233140;
+      --bg-dark: #060a10;
+      --panel-bg: rgba(12, 20, 32, 0.90);
+      --accent-green: #00ff88;
+      --accent-cyan: #00e1ff;
+      --accent-gold: #ffd166;
+      --accent-red: #ff4757;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --border-glow: rgba(0, 255, 136, 0.25);
     }
 
     * {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      -webkit-tap-highlight-color: transparent;
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     }
 
     body {
-      background: var(--bg);
-      color: var(--text);
+      background-color: var(--bg-dark);
+      color: var(--text-main);
       min-height: 100vh;
       display: flex;
       flex-direction: column;
       overflow-x: hidden;
     }
 
-    /* Header */
     header {
-      background: var(--panel);
-      border-bottom: 1px solid var(--border);
-      padding: 10px 16px;
       display: flex;
-      align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      position: sticky;
-      top: 0;
-      z-index: 20;
+      align-items: center;
+      padding: 12px 18px;
+      background: linear-gradient(90deg, #070d16, #0d1a2d);
+      border-bottom: 1px solid var(--border-glow);
+      z-index: 10;
     }
 
     .brand {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
+    }
+
+    .brand-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--accent-green);
+      box-shadow: 0 0 12px var(--accent-green);
+      animation: pulse 1.8s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.65; }
+    }
+
+    .brand h1 {
+      font-size: 1.15rem;
+      letter-spacing: 1px;
       font-weight: 800;
-      font-size: 1.1rem;
-      letter-spacing: 0.5px;
+      background: linear-gradient(90deg, #ffffff, var(--accent-green));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
     }
 
-    .brand span {
-      color: var(--accent);
-      text-shadow: 0 0 12px rgba(0, 230, 118, 0.45);
-    }
-
-    .header-controls {
+    .status-pills {
       display: flex;
-      align-items: center;
       gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
     }
 
-    button, select {
-      background: var(--panel-light);
-      color: var(--text);
-      border: 1px solid var(--border);
-      padding: 8px 12px;
-      border-radius: 8px;
-      font-size: 0.85rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: 0.15s ease;
+    .pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--text-muted);
+      transition: all 0.2s ease;
     }
 
-    button:hover, select:hover {
-      border-color: var(--accent);
+    .pill.active {
+      background: rgba(0, 255, 136, 0.15);
+      border-color: var(--accent-green);
+      color: var(--accent-green);
+      box-shadow: 0 0 10px rgba(0, 255, 136, 0.2);
     }
 
-    button.active {
-      background: var(--accent);
-      color: #05140c;
-      border-color: var(--accent);
-      box-shadow: 0 0 12px rgba(0, 230, 118, 0.35);
+    .pill.cyan {
+      background: rgba(0, 225, 255, 0.15);
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
     }
 
-    button.mic-active {
-      background: var(--cyan);
-      color: #04151a;
-      border-color: var(--cyan);
-      box-shadow: 0 0 12px rgba(0, 229, 255, 0.4);
+    .pill.warn {
+      background: rgba(255, 209, 102, 0.15);
+      border-color: var(--accent-gold);
+      color: var(--accent-gold);
     }
 
-    /* Layout Modes: Mobile vs Computer */
-    .app-container {
-      width: 100%;
-      max-width: 520px;
-      margin: 0 auto;
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 14px;
+      padding: 14px;
       flex: 1;
     }
 
-    body.desktop-mode .app-container {
-      max-width: 1400px;
-      display: grid;
-      grid-template-columns: 420px 1fr;
-      grid-template-rows: auto 1fr;
-      align-items: start;
-      gap: 16px;
+    @media (max-width: 900px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
     }
 
-    body.desktop-mode .left-col,
-    body.desktop-mode .right-col {
+    .card {
+      background: var(--panel-bg);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 16px;
+      overflow: hidden;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
     }
 
-    /* Camera Card */
-    .card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      overflow: hidden;
+    .card-header {
+      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.03);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--text-muted);
     }
 
-    .camera-wrapper {
+    .viewport-wrap {
       position: relative;
       width: 100%;
       aspect-ratio: 16 / 10;
-      background: #000;
+      background: #03060a;
+      overflow: hidden;
     }
 
-    video, #overlayCanvas {
+    video, canvas {
       position: absolute;
       inset: 0;
       width: 100%;
@@ -153,1233 +165,1119 @@
       object-fit: cover;
     }
 
-    #overlayCanvas {
-      pointer-events: none;
-      z-index: 4;
+    #radarCanvas {
+      object-fit: fill;
+      background: radial-gradient(circle at 50% 95%, #0d2b1d 0%, #050b12 80%);
     }
 
-    .cam-badge {
+    .hud-overlay {
       position: absolute;
       top: 10px;
       left: 10px;
-      background: rgba(0, 0, 0, 0.78);
-      padding: 4px 10px;
-      border-radius: 20px;
-      font-size: 0.74rem;
+      right: 10px;
       display: flex;
+      justify-content: space-between;
       align-items: center;
-      gap: 6px;
+      pointer-events: none;
       z-index: 5;
-      border: 1px solid rgba(255,255,255,0.1);
+      gap: 8px;
     }
 
-    .yolo-badge {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      background: rgba(0, 0, 0, 0.78);
-      padding: 4px 10px;
-      border-radius: 20px;
-      font-size: 0.72rem;
-      color: var(--warn);
-      z-index: 5;
-      border: 1px solid rgba(255,255,255,0.1);
-    }
-
-    .yolo-badge.ready {
-      color: var(--accent);
-    }
-
-    /* Acoustic / Mic Bar overlay */
-    .mic-hud {
-      position: absolute;
-      bottom: 8px;
-      left: 10px;
-      right: 10px;
-      background: rgba(8, 12, 16, 0.82);
-      border: 1px solid rgba(0, 229, 255, 0.25);
-      border-radius: 8px;
+    .mic-meter-box {
+      background: rgba(5, 10, 18, 0.82);
+      border: 1px solid rgba(0, 225, 255, 0.35);
+      border-radius: 10px;
       padding: 5px 10px;
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      z-index: 5;
-      font-size: 0.72rem;
+      gap: 8px;
+      backdrop-filter: blur(4px);
     }
 
-    .mic-meter-bg {
-      flex: 1;
-      height: 6px;
-      background: #1a2430;
+    .mic-bar-track {
+      width: 78px;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.12);
       border-radius: 4px;
       overflow: hidden;
       position: relative;
     }
 
-    .mic-meter-fill {
+    .mic-bar-fill {
       height: 100%;
       width: 0%;
-      background: linear-gradient(90deg, #00e676, #00e5ff, #ffab00, #ff5252);
+      background: linear-gradient(90deg, var(--accent-cyan), var(--accent-green), var(--accent-gold));
       transition: width 0.04s linear;
     }
 
-    .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--danger);
+    .mic-thresh-marker {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: var(--accent-red);
+      left: 72%;
     }
 
-    .dot.live {
-      background: var(--accent);
-      box-shadow: 0 0 8px var(--accent);
-    }
-
-    .cam-actions {
-      padding: 10px;
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .cam-actions button {
-      flex: 1;
-      min-width: 90px;
-    }
-
-    /* Toolbar: Club & Game Mode */
-    .toolbar {
-      padding: 12px;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-    }
-
-    .control-group {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .control-group label {
+    .trigger-lock-badge {
+      background: rgba(5, 10, 18, 0.85);
+      border: 1px solid var(--accent-green);
+      color: var(--accent-green);
       font-size: 0.72rem;
-      text-transform: uppercase;
-      color: var(--muted);
-      letter-spacing: 0.5px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 10px;
     }
 
-    /* Vivid Game-Like Radar Canvas */
-    .radar-card {
-      padding: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      background: linear-gradient(180deg, #131c26 0%, #0d141c 100%);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-    }
-
-    .radar-header {
+    .radar-hud {
+      position: absolute;
+      top: 12px;
+      left: 14px;
+      right: 14px;
       display: flex;
       justify-content: space-between;
-      align-items: center;
-      font-size: 0.85rem;
-      color: var(--muted);
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 6;
+    }
+
+    .live-flight-pill {
+      background: rgba(4, 12, 20, 0.84);
+      border: 1px solid rgba(0, 255, 136, 0.4);
+      border-radius: 12px;
+      padding: 8px 14px;
+      backdrop-filter: blur(6px);
+    }
+
+    .live-flight-pill .label {
+      font-size: 0.65rem;
+      color: var(--accent-cyan);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      font-weight: 700;
+    }
+
+    .live-flight-pill .value {
+      font-size: 1.55rem;
+      font-weight: 900;
+      color: #fff;
+      line-height: 1.1;
+      text-shadow: 0 0 12px rgba(0, 255, 136, 0.5);
+    }
+
+    .controls-bar {
+      display: flex;
       flex-wrap: wrap;
-      gap: 6px;
+      gap: 8px;
+      padding: 12px 14px;
+      background: rgba(7, 13, 22, 0.9);
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      align-items: center;
     }
 
-    .radar-header strong {
-      color: var(--accent);
-    }
-
-    #radarCanvas {
-      width: 100%;
-      height: 430px;
-      background: radial-gradient(circle at 50% 96%, #143d29 0%, #0b2218 45%, #071217 100%);
+    button, select {
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text-main);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 8px 12px;
       border-radius: 10px;
-      border: 1px solid rgba(0, 230, 118, 0.28);
-      box-shadow: inset 0 0 35px rgba(0, 0, 0, 0.75);
-      touch-action: none;
-      display: block;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.18s ease;
     }
 
-    body.desktop-mode #radarCanvas {
-      height: 560px;
+    button:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: var(--accent-green);
     }
 
-    /* Metrics Grid */
+    button.primary {
+      background: linear-gradient(135deg, #00c86b, #00ff88);
+      color: #03150c;
+      border: none;
+      box-shadow: 0 4px 15px rgba(0, 255, 136, 0.3);
+    }
+
+    button.active-toggle {
+      background: rgba(0, 225, 255, 0.2);
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+      box-shadow: 0 0 12px rgba(0, 225, 255, 0.25);
+    }
+
+    .slider-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.04);
+      padding: 6px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .slider-group input[type="range"] {
+      width: 75px;
+      accent-color: var(--accent-green);
+    }
+
     .metrics-grid {
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 8px;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 10px;
+      padding: 0 14px 14px 14px;
     }
 
-    @media (max-width: 480px) {
+    @media (max-width: 900px) {
       .metrics-grid {
         grid-template-columns: repeat(3, 1fr);
       }
     }
 
     .metric-box {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 6px;
+      background: var(--panel-bg);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      padding: 12px 10px;
       text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .metric-box::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 20%;
+      right: 20%;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent-green), transparent);
+      opacity: 0.6;
     }
 
     .metric-label {
       font-size: 0.68rem;
-      color: var(--muted);
       text-transform: uppercase;
+      letter-spacing: 0.9px;
+      color: var(--text-muted);
       margin-bottom: 4px;
+      font-weight: 700;
     }
 
     .metric-val {
-      font-size: 1.15rem;
-      font-weight: 800;
-      color: var(--text);
-    }
-
-    .metric-val.highlight {
-      color: var(--accent);
-      text-shadow: 0 0 10px rgba(0, 230, 118, 0.3);
+      font-size: 1.45rem;
+      font-weight: 900;
+      color: #ffffff;
     }
 
     .metric-unit {
-      font-size: 0.68rem;
-      color: var(--muted);
-    }
-
-    /* Shot History Table */
-    .history-card {
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .history-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    .history-header h3 {
-      font-size: 0.82rem;
-      text-transform: uppercase;
-      color: var(--muted);
-      letter-spacing: 0.5px;
-    }
-
-    .export-btn {
-      padding: 5px 10px;
-      font-size: 0.78rem;
-      background: var(--accent-dim);
-      border-color: var(--accent);
-      color: var(--accent);
-    }
-
-    .export-btn:hover {
-      background: var(--accent);
-      color: #05140c;
-    }
-
-    .table-scroll {
-      max-height: 210px;
-      overflow-y: auto;
-    }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.8rem;
-    }
-
-    th, td {
-      padding: 8px 5px;
-      text-align: left;
-      border-bottom: 1px solid var(--border);
-    }
-
-    th {
-      color: var(--muted);
-      font-size: 0.7rem;
-      text-transform: uppercase;
-    }
-
-    .shape-pill {
-      display: inline-block;
-      padding: 2px 6px;
-      border-radius: 4px;
-      font-size: 0.7rem;
+      font-size: 0.72rem;
+      color: var(--accent-green);
       font-weight: 700;
-      background: var(--panel-light);
-      border: 1px solid var(--border);
     }
 
-    /* Settings Modal */
-    .modal-backdrop {
+    .toast-banner {
       position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.78);
-      display: none;
-      align-items: center;
-      justify-content: center;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(8, 16, 28, 0.95);
+      border: 1px solid var(--accent-cyan);
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
       z-index: 50;
-      padding: 16px;
+      box-shadow: 0 8px 25px rgba(0, 0, 0, 0.65);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
     }
 
-    .modal-backdrop.open {
-      display: flex;
-    }
-
-    .modal {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      width: 100%;
-      max-width: 440px;
-      padding: 20px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      max-height: 90vh;
-      overflow-y: auto;
-    }
-
-    .modal-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 10px;
-    }
-
-    .setting-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .setting-row label {
-      font-size: 0.88rem;
-      font-weight: 600;
-    }
-
-    .setting-row small {
-      display: block;
-      color: var(--muted);
-      font-size: 0.73rem;
-    }
-
-    .btn-group {
-      display: flex;
-      gap: 6px;
+    .toast-banner.show {
+      opacity: 1;
     }
   </style>
 </head>
 <body>
 
   <header>
-    <div class="brand">⛳ YARD <span>LAUNCH</span></div>
-    <div class="header-controls">
-      <button id="layoutToggleBtn" title="Switch Layout">📱 Mobile View</button>
-      <button id="openSettingsBtn">⚙️ Settings</button>
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <h1>YARD LAUNCH PRO</h1>
+    </div>
+    <div class="status-pills">
+      <span id="aiPill" class="pill">AI Vision: Loading...</span>
+      <span id="camPill" class="pill">Cam: Off</span>
+      <span id="micPill" class="pill">Mic: Off</span>
+      <span id="lockPill" class="pill active">Sync Gate: Sound + Ball Motion</span>
     </div>
   </header>
 
-  <div class="app-container">
-    <!-- Left / Top Column: Camera + Club/Mode Controls -->
-    <div class="left-col">
-      <div class="card">
-        <div class="camera-wrapper">
-          <video id="video" playsinline autoplay muted></video>
-          <canvas id="overlayCanvas"></canvas>
-          <div class="cam-badge">
-            <div class="dot" id="statusDot"></div>
-            <span id="statusText">Camera Off</span>
-          </div>
-          <div class="yolo-badge" id="yoloBadge">YOLOv8: Loading...</div>
-          <div class="mic-hud">
-            <span id="micStatusText" style="color: var(--cyan); font-weight:700;">🎙️ Mic Off</span>
-            <div class="mic-meter-bg">
-              <div class="mic-meter-fill" id="micMeterFill"></div>
+  <main class="main-grid">
+    <!-- Left Card: Camera + Acoustic Strike Gate -->
+    <section class="card">
+      <div class="card-header">
+        <span>Optical Ball & Acoustic Strike Gate</span>
+        <span id="gateStateText" style="color: var(--accent-cyan);">IDLE — ARM CAM & MIC</span>
+      </div>
+      <div class="viewport-wrap">
+        <video id="videoFeed" playsinline muted></video>
+        <canvas id="visionCanvas"></canvas>
+        <div class="hud-overlay">
+          <div class="mic-meter-box">
+            <span style="font-size: 0.7rem; font-weight: 800; color: var(--accent-cyan);">MIC</span>
+            <div class="mic-bar-track">
+              <div id="micBarFill" class="mic-bar-fill"></div>
+              <div id="micThreshMarker" class="mic-thresh-marker"></div>
             </div>
-            <span id="micDbText" style="color: var(--muted); min-width:46px; text-align:right;">-- dB</span>
+            <span id="micDbText" style="font-size: 0.68rem; color: #fff; min-width: 34px;">0%</span>
           </div>
-        </div>
-        <div class="cam-actions">
-          <button id="startCamBtn" class="active">📷 Start Cam</button>
-          <button id="toggleMicBtn">🎙️ Enable Mic</button>
-          <button id="simShotBtn">🏌️ Test Shot</button>
+          <div id="ballLockBadge" class="trigger-lock-badge">🔍 Place Ball in Tee Box</div>
         </div>
       </div>
-
-      <div class="card toolbar">
-        <div class="control-group">
-          <label>Club Selection</label>
-          <select id="clubSelect">
-            <option value="Driver">Driver (1W)</option>
-            <option value="3 Wood">3 Wood (3W)</option>
-            <option value="5 Hybrid">5 Hybrid (5H)</option>
-            <option value="5 Iron">5 Iron (5I)</option>
-            <option value="7 Iron" selected>7 Iron (7I)</option>
-            <option value="9 Iron">9 Iron (9I)</option>
-            <option value="PW">Pitching Wedge (PW)</option>
-            <option value="SW">Sand Wedge (SW)</option>
-          </select>
+      <div class="controls-bar">
+        <button id="btnCam" class="primary">📷 Start Camera</button>
+        <button id="btnMic">🎙️ Enable Mic</button>
+        <select id="clubSelect" title="Select Golf Club">
+          <option value="Driver">Driver (10.5°)</option>
+          <option value="3Wood">3 Wood (15°)</option>
+          <option value="5Iron">5 Iron (25°)</option>
+          <option value="7Iron" selected>7 Iron (32°)</option>
+          <option value="PW">Pitching Wedge (45°)</option>
+          <option value="SW">Sand Wedge (56°)</option>
+        </select>
+        <div class="slider-group">
+          <span>Mic Strike</span>
+          <input id="micThreshSlider" type="range" min="35" max="95" value="72" />
         </div>
-        <div class="control-group">
-          <label>Practice Mode</label>
-          <select id="modeSelect">
-            <option value="range">Driving Range</option>
-            <option value="ctp">Closest to Pin (150y)</option>
-            <option value="longdrive">Long Drive</option>
-          </select>
+        <div class="slider-group">
+          <span>Ball Move</span>
+          <input id="motionThreshSlider" type="range" min="15" max="85" value="42" />
         </div>
+        <button id="btnSimShot" title="Test real-time flight animation">⚡ Test Flight</button>
       </div>
+    </section>
 
-      <!-- Shot History -->
-      <div class="card history-card">
-        <div class="history-header">
-          <h3>Shot Log (<span id="shotCount">0</span>)</h3>
-          <div style="display:flex; gap:6px;">
-            <button class="export-btn" id="clearShotsBtn">Clear</button>
-            <button class="export-btn" id="exportCsvBtn">Export CSV</button>
-          </div>
-        </div>
-        <div class="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Club</th>
-                <th>Carry</th>
-                <th>Speed</th>
-                <th>Shape</th>
-                <th>Sync</th>
-              </tr>
-            </thead>
-            <tbody id="historyBody"></tbody>
-          </table>
-        </div>
+    <!-- Right Card: Vivid Game-Like 3D Radar -->
+    <section class="card">
+      <div class="card-header">
+        <span>Vivid 3D Arcade Flight Radar (Real-Time Velocity)</span>
+        <span id="flightStatusText" style="color: var(--accent-green);">READY ON TEE</span>
       </div>
-    </div>
-
-    <!-- Right / Bottom Column: Vivid Game-Like Radar + Live Metrics -->
-    <div class="right-col">
-      <div class="card radar-card">
-        <div class="radar-header">
-          <span>🎯 <strong>3D ARCADE RADAR</strong> • Real-Time Flight</span>
-          <span id="flightStatusBadge" style="color: var(--cyan); font-weight: 700;">READY ON TEE</span>
-        </div>
+      <div class="viewport-wrap">
         <canvas id="radarCanvas"></canvas>
+        <div class="radar-hud">
+          <div class="live-flight-pill">
+            <div class="label">Live Carry Distance</div>
+            <div class="value"><span id="liveCarryHud">0.0</span> <span style="font-size: 0.95rem; color: var(--accent-green);">YDS</span></div>
+          </div>
+          <div class="live-flight-pill" style="text-align: right;">
+            <div class="label">Apex / Flight Time</div>
+            <div class="value" style="font-size: 1.15rem;"><span id="liveApexHud">0</span> ft • <span id="liveTimeHud">0.0</span>s</div>
+          </div>
+        </div>
       </div>
+      <div class="controls-bar" style="justify-content: space-between;">
+        <span style="font-size: 0.76rem; color: var(--text-muted);">
+          🛡️ <strong>Anti-False-Trigger Active:</strong> Shots only fire when a sharp club-impact sound coincides with fast ball departure from the tee zone.
+        </span>
+        <button id="btnClearTraces">🧹 Clear Traces</button>
+      </div>
+    </section>
+  </main>
 
-      <div class="metrics-grid">
-        <div class="metric-box">
-          <div class="metric-label">Carry</div>
-          <div class="metric-val highlight" id="valCarry">--</div>
-          <div class="metric-unit" id="unitDist1">yds</div>
-        </div>
-        <div class="metric-box">
-          <div class="metric-label">Total</div>
-          <div class="metric-val" id="valTotal">--</div>
-          <div class="metric-unit" id="unitDist2">yds</div>
-        </div>
-        <div class="metric-box">
-          <div class="metric-label">Ball Speed</div>
-          <div class="metric-val" id="valSpeed">--</div>
-          <div class="metric-unit" id="unitSpeed">mph</div>
-        </div>
-        <div class="metric-box">
-          <div class="metric-label">Launch</div>
-          <div class="metric-val" id="valLaunch">--</div>
-          <div class="metric-unit">deg</div>
-        </div>
-        <div class="metric-box">
-          <div class="metric-label">Shot Shape</div>
-          <div class="metric-val" id="valShape" style="font-size:0.95rem;">--</div>
-          <div class="metric-unit" id="valCurve">0y curve</div>
-        </div>
-      </div>
+  <!-- Telemetry Metrics -->
+  <section class="metrics-grid">
+    <div class="metric-box">
+      <div class="metric-label">Carry</div>
+      <div class="metric-val" id="valCarry">--</div>
+      <div class="metric-unit">YARDS</div>
     </div>
-  </div>
+    <div class="metric-box">
+      <div class="metric-label">Total</div>
+      <div class="metric-val" id="valTotal">--</div>
+      <div class="metric-unit">YARDS</div>
+    </div>
+    <div class="metric-box">
+      <div class="metric-label">Ball Speed</div>
+      <div class="metric-val" id="valBallSpeed">--</div>
+      <div class="metric-unit">MPH</div>
+    </div>
+    <div class="metric-box">
+      <div class="metric-label">Club Speed</div>
+      <div class="metric-val" id="valClubSpeed">--</div>
+      <div class="metric-unit">MPH</div>
+    </div>
+    <div class="metric-box">
+      <div class="metric-label">Launch Angle</div>
+      <div class="metric-val" id="valLaunch">--</div>
+      <div class="metric-unit">DEG</div>
+    </div>
+    <div class="metric-box">
+      <div class="metric-label">Offline / Curve</div>
+      <div class="metric-val" id="valSpin">--</div>
+      <div class="metric-unit" id="valCurveLabel">STRAIGHT</div>
+    </div>
+  </section>
 
-  <!-- Settings Modal -->
-  <div class="modal-backdrop" id="settingsModal">
-    <div class="modal">
-      <div class="modal-header">
-        <h3>⚙️ Launch Monitor Settings</h3>
-        <button id="closeSettingsBtn">✕</button>
-      </div>
-      <div class="setting-row">
-        <div>
-          <label>Distance Units</label>
-          <small>Switch between Yards and Meters</small>
-        </div>
-        <div class="btn-group">
-          <button id="unitYardsBtn" class="active">Yards</button>
-          <button id="unitMetersBtn">Meters</button>
-        </div>
-      </div>
-      <div class="setting-row">
-        <div>
-          <label>Acoustic Impact Trigger</label>
-          <small>Sensitivity for clubface strike detection</small>
-        </div>
-        <select id="micSensitivity">
-          <option value="0.22">High (Indoor / Net)</option>
-          <option value="0.38" selected>Medium (Range)</option>
-          <option value="0.58">Low (Windy / Loud)</option>
-        </select>
-      </div>
-      <div class="setting-row">
-        <div>
-          <label>Audio + Visual Fusion</label>
-          <small>Require acoustic strike + visual launch</small>
-        </div>
-        <select id="fusionMode">
-          <option value="hybrid" selected>Hybrid (Mic + Cam)</option>
-          <option value="visual">Visual Only</option>
-        </select>
-      </div>
-      <div class="setting-row">
-        <div>
-          <label>Radar Trail Persistence</label>
-          <small>Keep previous shot tracers visible</small>
-        </div>
-        <select id="trailPersist">
-          <option value="5" selected>Last 5 Shots</option>
-          <option value="1">Current Shot Only</option>
-          <option value="15">Last 15 Shots</option>
-        </select>
-      </div>
-    </div>
-  </div>
+  <div id="toast" class="toast-banner"></div>
 
   <script>
-    // ==========================================
-    // STATE & CONFIGURATION
-    // ==========================================
-    const state = {
-      unit: 'yards', // 'yards' | 'meters'
-      desktopMode: false,
-      camActive: false,
-      micActive: false,
-      yoloReady: false,
-      yoloSession: null,
-      shots: [],
-      activeFlight: null, // Real-time animated shot object
-      lastAcousticStrikeTime: 0,
-      lastAcousticPeak: 0,
-      particles: [],
-      radarSweepAngle: 0
-    };
+    // =========================================================================
+    // YARD LAUNCH PRO — STRICT SOUND + BALL MOVEMENT FUSION & REAL-TIME RADAR
+    // =========================================================================
 
     const CLUB_PROFILES = {
-      'Driver':   { speed: 158, launch: 11.5, spin: 2400 },
-      '3 Wood':   { speed: 146, launch: 13.0, spin: 3100 },
-      '5 Hybrid': { speed: 135, launch: 15.5, spin: 4100 },
-      '5 Iron':   { speed: 130, launch: 14.5, spin: 4800 },
-      '7 Iron':   { speed: 118, launch: 17.5, spin: 6500 },
-      '9 Iron':   { speed: 106, launch: 21.5, spin: 8200 },
-      'PW':       { speed: 98,  launch: 25.0, spin: 9200 },
-      'SW':       { speed: 84,  launch: 30.0, spin: 10400 }
+      Driver: { smash: 1.48, baseBallMph: 158, launchDeg: 11.5, spinRpm: 2450, maxYards: 285 },
+      '3Wood': { smash: 1.44, baseBallMph: 146, launchDeg: 13.0, spinRpm: 3300, maxYards: 245 },
+      '5Iron': { smash: 1.38, baseBallMph: 130, launchDeg: 15.5, spinRpm: 5100, maxYards: 195 },
+      '7Iron': { smash: 1.33, baseBallMph: 118, launchDeg: 18.0, spinRpm: 6800, maxYards: 165 },
+      PW:      { smash: 1.24, baseBallMph: 100, launchDeg: 25.0, spinRpm: 8800, maxYards: 125 },
+      SW:      { smash: 1.15, baseBallMph: 84,  launchDeg: 32.0, spinRpm: 9800, maxYards: 92 }
+    };
+
+    const state = {
+      camActive: false,
+      micActive: false,
+      model: null,
+      // Tee ROI (normalized 0..1)
+      teeZone: { x: 0.42, y: 0.56, w: 0.16, h: 0.24 },
+      // Ball lock & stationary verification
+      ballDetected: false,
+      ballBox: null,
+      ballSettledFrames: 0,
+      lastBallCenter: null,
+      prevTeeFrameGray: null,
+      // Acoustic spike tracking
+      audioCtx: null,
+      analyser: null,
+      freqData: null,
+      timeData: null,
+      lastAcousticStrikeTime: 0,
+      peakStrikeEnergy: 0,
+      // Ball departure motion tracking
+      lastBallMotionTime: 0,
+      peakBallVelocityPx: 0,
+      launchDirectionAngle: 0,
+      // Cooldown & shot state
+      lastShotTimestamp: 0,
+      cooldownMs: 3200,
+      // Active real-time flight animation
+      activeShot: null,
+      shotHistory: [],
+      particles: [],
+      pinDistanceYards: 165
     };
 
     // DOM Elements
-    const video = document.getElementById('video');
-    const overlayCanvas = document.getElementById('overlayCanvas');
-    const overlayCtx = overlayCanvas.getContext('2d');
+    const videoEl = document.getElementById('videoFeed');
+    const visionCanvas = document.getElementById('visionCanvas');
+    const vCtx = visionCanvas.getContext('2d');
     const radarCanvas = document.getElementById('radarCanvas');
-    const radarCtx = radarCanvas.getContext('2d');
+    const rCtx = radarCanvas.getContext('2d');
 
-    // ==========================================
-    // 1. YOLOv8 ONNX INITIALIZATION & VISION LOOP
-    // ==========================================
-    async function initYolo() {
-      const badge = document.getElementById('yoloBadge');
+    const aiPill = document.getElementById('aiPill');
+    const camPill = document.getElementById('camPill');
+    const micPill = document.getElementById('micPill');
+    const gateStateText = document.getElementById('gateStateText');
+    const ballLockBadge = document.getElementById('ballLockBadge');
+    const micBarFill = document.getElementById('micBarFill');
+    const micThreshMarker = document.getElementById('micThreshMarker');
+    const micDbText = document.getElementById('micDbText');
+    const micThreshSlider = document.getElementById('micThreshSlider');
+    const motionThreshSlider = document.getElementById('motionThreshSlider');
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.remove('show'), 2800);
+    }
+
+    micThreshSlider.addEventListener('input', () => {
+      micThreshMarker.style.left = micThreshSlider.value + '%';
+    });
+
+    // Load COCO-SSD Object Detector for Golf Ball Locking
+    (async function initObjectDetector() {
       try {
-        if (typeof ort !== 'undefined') {
-          // Attempt to load local yolov8n.onnx if hosted alongside index.html
-          state.yoloSession = await ort.InferenceSession.create('./yolov8n.onnx', {
-            executionProviders: ['wasm']
-          });
-          state.yoloReady = true;
-          badge.textContent = 'YOLOv8: ONNX Active';
-          badge.classList.add('ready');
+        if (window.cocoSsd) {
+          state.model = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+          aiPill.textContent = 'AI Ball Lock: Ready';
+          aiPill.classList.add('active');
         } else {
-          throw new Error('ORT unavailable');
+          aiPill.textContent = 'AI Ball Lock: Optical Mode';
+          aiPill.classList.add('warn');
         }
       } catch (err) {
-        // Fallback to high-speed optical flow + color/motion tracker if .onnx file isn't in directory
-        state.yoloReady = false;
-        badge.textContent = 'Vision: Optical + Acoustic';
-        badge.classList.add('ready');
+        aiPill.textContent = 'AI Ball Lock: Optical Mode';
+        aiPill.classList.add('warn');
       }
-    }
-    initYolo();
+    })();
 
-    // Camera Start / Stop
-    document.getElementById('startCamBtn').addEventListener('click', async () => {
-      const btn = document.getElementById('startCamBtn');
-      const dot = document.getElementById('statusDot');
-      const statusText = document.getElementById('statusText');
-
-      if (!state.camActive) {
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
-            audio: false
-          });
-          video.srcObject = stream;
-          state.camActive = true;
-          btn.textContent = '⏹ Stop Cam';
-          dot.classList.add('live');
-          statusText.textContent = 'Tracking Live';
-          requestAnimationFrame(processVisionLoop);
-        } catch (e) {
-          alert('Camera permission denied or unavailable. You can still use Test Shot or Mic mode.');
-        }
-      } else {
-        const tracks = video.srcObject?.getTracks() || [];
-        tracks.forEach(t => t.stop());
-        video.srcObject = null;
-        state.camActive = false;
-        btn.textContent = '📷 Start Cam';
-        dot.classList.remove('live');
-        statusText.textContent = 'Camera Off';
-        overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+    // =========================================================================
+    // 1. CAMERA + TEE-ZONE BALL MOTION DETECTOR (IGNORES RANDOM BACKGROUND MOVE)
+    // =========================================================================
+    document.getElementById('btnCam').addEventListener('click', async () => {
+      if (state.camActive) return;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false
+        });
+        videoEl.srcObject = stream;
+        await videoEl.play();
+        state.camActive = true;
+        camPill.textContent = 'Cam: Armed';
+        camPill.classList.add('active');
+        document.getElementById('btnCam').textContent = '📷 Camera Active';
+        document.getElementById('btnCam').classList.add('active-toggle');
+        updateGateBanner();
+        startVisionLoop();
+      } catch (err) {
+        showToast('Camera access denied or unavailable.');
       }
     });
 
-    let prevFrameData = null;
-    let lastTriggerCooldown = 0;
+    // Offscreen canvas for fast pixel-diff strictly inside the Tee ROI
+    const diffCanvas = document.createElement('canvas');
+    diffCanvas.width = 64;
+    diffCanvas.height = 64;
+    const diffCtx = diffCanvas.getContext('2d', { willReadFrequently: true });
 
-    function processVisionLoop() {
-      if (!state.camActive) return;
-      if (video.readyState === video.HAVE_ENOUGH_DATA) {
-        overlayCanvas.width = video.videoWidth;
-        overlayCanvas.height = video.videoHeight;
-        const w = overlayCanvas.width;
-        const h = overlayCanvas.height;
+    let frameCounter = 0;
 
-        overlayCtx.clearRect(0, 0, w, h);
+    async function startVisionLoop() {
+      const processFrame = async () => {
+        if (!state.camActive) return;
 
-        // Draw AI Tee Target Box
-        const teeX = w * 0.5;
-        const teeY = h * 0.72;
-        const boxSize = Math.min(w, h) * 0.16;
+        if (videoEl.videoWidth > 0) {
+          visionCanvas.width = videoEl.videoWidth;
+          visionCanvas.height = videoEl.videoHeight;
+          const W = visionCanvas.width;
+          const H = visionCanvas.height;
 
-        overlayCtx.strokeStyle = 'rgba(0, 230, 118, 0.8)';
-        overlayCtx.lineWidth = 2;
-        overlayCtx.setLineDash([6, 4]);
-        overlayCtx.strokeRect(teeX - boxSize / 2, teeY - boxSize / 2, boxSize, boxSize);
-        overlayCtx.setLineDash([]);
+          vCtx.clearRect(0, 0, W, H);
 
-        overlayCtx.fillStyle = '#00e676';
-        overlayCtx.font = 'bold 12px sans-serif';
-        overlayCtx.fillText('TEE ZONE (ARMED)', teeX - boxSize / 2, teeY - boxSize / 2 - 6);
+          // Tee ROI coordinates
+          const roiX = Math.floor(state.teeZone.x * W);
+          const roiY = Math.floor(state.teeZone.y * H);
+          const roiW = Math.floor(state.teeZone.w * W);
+          const roiH = Math.floor(state.teeZone.h * H);
 
-        // Lightweight optical motion spike detector in tee zone
-        const sampleW = 64, sampleH = 40;
-        const offCanvas = document.createElement('canvas');
-        offCanvas.width = sampleW;
-        offCanvas.height = sampleH;
-        const offCtx = offCanvas.getContext('2d');
-        offCtx.drawImage(video, 0, 0, sampleW, sampleH);
-        const frame = offCtx.getImageData(0, 0, sampleW, sampleH).data;
+          // Periodically verify ball presence with COCO-SSD ("sports ball")
+          frameCounter++;
+          if (state.model && frameCounter % 12 === 0 && !state.activeShot) {
+            try {
+              const preds = await state.model.detect(videoEl);
+              const ball = preds.find(p =>
+                (p.class === 'sports ball' || p.class === 'apple' || p.class === 'orange') &&
+                p.score > 0.35
+              );
+              if (ball) {
+                const [bx, by, bw, bh] = ball.bbox;
+                const cx = bx + bw / 2;
+                const cy = by + bh / 2;
+                // Check if ball is near the tee box
+                if (cx >= roiX - 30 && cx <= roiX + roiW + 30 && cy >= roiY - 30 && cy <= roiY + roiH + 30) {
+                  state.ballDetected = true;
+                  state.ballBox = { x: bx, y: by, w: bw, h: bh, cx, cy };
+                  state.ballSettledFrames = Math.min(state.ballSettledFrames + 12, 30);
+                }
+              }
+            } catch (_) {}
+          }
 
-        if (prevFrameData) {
-          let motionEnergy = 0;
-          let weightedX = 0;
-          let count = 0;
-          for (let y = Math.floor(sampleH * 0.35); y < Math.floor(sampleH * 0.85); y++) {
-            for (let x = Math.floor(sampleW * 0.25); x < Math.floor(sampleW * 0.75); x++) {
-              const idx = (y * sampleW + x) * 4;
-              const diff = Math.abs(frame[idx] - prevFrameData[idx]) +
-                           Math.abs(frame[idx + 1] - prevFrameData[idx + 1]);
-              if (diff > 75) {
-                motionEnergy += diff;
-                weightedX += (x - sampleW / 2);
-                count++;
+          // Compute rapid optical impulse ONLY inside the Tee ROI (ignores background people/swings)
+          diffCtx.drawImage(videoEl, roiX, roiY, roiW, roiH, 0, 0, 64, 64);
+          const imgData = diffCtx.getImageData(0, 0, 64, 64).data;
+          const gray = new Uint8Array(64 * 64);
+
+          let changedPixels = 0;
+          let sumDx = 0;
+          let sumDy = 0;
+          let brightWhitePixels = 0;
+
+          for (let i = 0, p = 0; i < imgData.length; i += 4, p++) {
+            const lum = (imgData[i] * 0.299 + imgData[i + 1] * 0.587 + imgData[i + 2] * 0.114) | 0;
+            gray[p] = lum;
+
+            // Detect high-brightness white golf ball pixels inside Tee ROI
+            if (lum > 195 && imgData[i + 2] > 180) {
+              brightWhitePixels++;
+            }
+
+            if (state.prevTeeFrameGray) {
+              const delta = Math.abs(lum - state.prevTeeFrameGray[p]);
+              if (delta > 34) {
+                changedPixels++;
+                const px = p % 64;
+                const py = (p / 64) | 0;
+                sumDx += (px - 32);
+                sumDy += (py - 32);
               }
             }
           }
+          state.prevTeeFrameGray = gray;
 
-          const now = performance.now();
-          const fusionMode = document.getElementById('fusionMode').value;
-          const acousticWindowValid = (now - state.lastAcousticStrikeTime) < 450;
-
-          if (motionEnergy > 3200 && (now - lastTriggerCooldown) > 2200) {
-            if (fusionMode === 'visual' || !state.micActive || acousticWindowValid) {
-              lastTriggerCooldown = now;
-              const lateralHint = count > 0 ? (weightedX / count) * 1.4 : 0;
-              const speedBoost = acousticWindowValid ? (1 + state.lastAcousticPeak * 0.18) : 1.0;
-              launchBallFromSensors({
-                lateralBias: lateralHint,
-                speedMultiplier: speedBoost,
-                syncType: (state.micActive && acousticWindowValid) ? 'CAM+MIC' : 'CAM'
-              });
+          // If white golf ball pixels are resting steadily in the tee zone, confirm ball ready
+          if (brightWhitePixels >= 10 && brightWhitePixels <= 650 && changedPixels < 45) {
+            state.ballSettledFrames = Math.min(state.ballSettledFrames + 1, 30);
+            if (state.ballSettledFrames >= 10) {
+              state.ballDetected = true;
             }
           }
+
+          // Calculate localized ball departure impulse (percentage of Tee ROI changing rapidly)
+          const motionScore = Math.min(100, (changedPixels / (64 * 64)) * 320);
+          const motionThreshold = Number(motionThreshSlider.value);
+
+          // Ball departure must be a sharp burst (not slow sway) while a ball was settled on the tee
+          if (motionScore >= motionThreshold && state.ballSettledFrames >= 6) {
+            state.lastBallMotionTime = performance.now();
+            state.peakBallVelocityPx = Math.max(state.peakBallVelocityPx, motionScore);
+
+            // Estimate launch horizontal direction from vector shift out of tee box
+            if (changedPixels > 0) {
+              const avgDx = sumDx / changedPixels;
+              state.launchDirectionAngle = Math.max(-18, Math.min(18, avgDx * 0.85));
+            }
+
+            evaluateSynchronizedTrigger();
+          } else if (performance.now() - state.lastBallMotionTime > 260) {
+            state.peakBallVelocityPx = 0;
+          }
+
+          // Draw Tee Target Box & Ball Lock HUD
+          const isReady = state.ballSettledFrames >= 6;
+          vCtx.strokeStyle = isReady ? '#00ff88' : '#ffd166';
+          vCtx.lineWidth = 2.5;
+          vCtx.setLineDash([8, 6]);
+          vCtx.strokeRect(roiX, roiY, roiW, roiH);
+          vCtx.setLineDash([]);
+
+          // Corner brackets for arcade feel
+          vCtx.fillStyle = isReady ? 'rgba(0, 255, 136, 0.10)' : 'rgba(255, 209, 102, 0.06)';
+          vCtx.fillRect(roiX, roiY, roiW, roiH);
+
+          if (state.ballBox && isReady) {
+            vCtx.strokeStyle = '#00e1ff';
+            vCtx.lineWidth = 2;
+            vCtx.beginPath();
+            vCtx.arc(state.ballBox.cx, state.ballBox.cy, Math.max(12, state.ballBox.w * 0.55), 0, Math.PI * 2);
+            vCtx.stroke();
+          }
+
+          if (isReady) {
+            ballLockBadge.textContent = '🟢 Ball Locked on Tee — Ready';
+            ballLockBadge.style.borderColor = '#00ff88';
+            ballLockBadge.style.color = '#00ff88';
+          } else {
+            ballLockBadge.textContent = '🔍 Place White Ball in Tee Box';
+            ballLockBadge.style.borderColor = '#ffd166';
+            ballLockBadge.style.color = '#ffd166';
+          }
         }
-        prevFrameData = frame;
-      }
-      requestAnimationFrame(processVisionLoop);
+
+        requestAnimationFrame(processFrame);
+      };
+      requestAnimationFrame(processFrame);
     }
 
-    // ==========================================
-    // 2. MICROPHONE ACOUSTIC STRIKE ENGINE
-    // ==========================================
-    let audioCtx = null;
-    let analyser = null;
-    let micStream = null;
+    // =========================================================================
+    // 2. MICROPHONE ACOUSTIC CLUBFACE IMPACT DETECTOR (TRANSIENT CRACK FILTER)
+    // =========================================================================
+    document.getElementById('btnMic').addEventListener('click', async () => {
+      if (state.micActive) return;
+      try {
+        const audioStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
+          }
+        });
+        state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const source = state.audioCtx.createMediaStreamSource(audioStream);
+        state.analyser = state.audioCtx.createAnalyser();
+        state.analyser.fftSize = 512;
+        state.analyser.smoothingTimeConstant = 0.15;
+        source.connect(state.analyser);
 
-    document.getElementById('toggleMicBtn').addEventListener('click', async () => {
-      const btn = document.getElementById('toggleMicBtn');
-      const statusTxt = document.getElementById('micStatusText');
+        state.freqData = new Uint8Array(state.analyser.frequencyBinCount);
+        state.timeData = new Uint8Array(state.analyser.fftSize);
 
-      if (!state.micActive) {
-        try {
-          micStream = await navigator.mediaDevices.getUserMedia({
-            audio: {
-              echoCancellation: false,
-              noiseSuppression: false,
-              autoGainControl: false
-            }
-          });
-          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-          const source = audioCtx.createMediaStreamSource(micStream);
-          analyser = audioCtx.createAnalyser();
-          analyser.fftSize = 512;
-          source.connect(analyser);
-
-          state.micActive = true;
-          btn.textContent = '🎙️ Mic Armed';
-          btn.classList.add('mic-active');
-          statusTxt.textContent = '🎙️ Listening for Impact';
-          monitorAudioLoop();
-        } catch (err) {
-          alert('Microphone access denied or unavailable.');
-        }
-      } else {
-        micStream?.getTracks().forEach(t => t.stop());
-        audioCtx?.close();
-        state.micActive = false;
-        btn.textContent = '🎙️ Enable Mic';
-        btn.classList.remove('mic-active');
-        statusTxt.textContent = '🎙️ Mic Off';
-        document.getElementById('micMeterFill').style.width = '0%';
-        document.getElementById('micDbText').textContent = '-- dB';
+        state.micActive = true;
+        micPill.textContent = 'Mic: Armed';
+        micPill.classList.add('cyan');
+        document.getElementById('btnMic').textContent = '🎙️ Mic Active';
+        document.getElementById('btnMic').classList.add('active-toggle');
+        updateGateBanner();
+        startAudioLoop();
+      } catch (err) {
+        showToast('Microphone access denied or unavailable.');
       }
     });
 
-    function monitorAudioLoop() {
-      if (!state.micActive || !analyser) return;
-      const dataArray = new Uint8Array(analyser.frequencyBinCount);
-      analyser.getByteTimeDomainData(dataArray);
+    let rollingNoiseFloor = 12;
 
-      // Compute transient peak amplitude (golf ball impact is a sharp broadband impulse)
-      let peak = 0;
-      for (let i = 0; i < dataArray.length; i++) {
-        const amp = Math.abs(dataArray[i] - 128) / 128;
-        if (amp > peak) peak = amp;
-      }
+    function startAudioLoop() {
+      const sampleAudio = () => {
+        if (!state.micActive) return;
 
-      // Check high-frequency energy (clubface click is strong in 2kHz - 8kHz bins)
-      const freqData = new Uint8Array(analyser.frequencyBinCount);
-      analyser.getByteFrequencyData(freqData);
-      let highFreqEnergy = 0;
-      for (let i = 20; i < 95; i++) {
-        highFreqEnergy += freqData[i];
-      }
-      highFreqEnergy /= (75 * 255);
+        state.analyser.getByteTimeDomainData(state.timeData);
+        state.analyser.getByteFrequencyData(state.freqData);
 
-      const pct = Math.min(100, Math.round(peak * 140));
-      const approxDb = peak > 0.005 ? Math.round(20 * Math.log10(peak) + 95) : 30;
-      document.getElementById('micMeterFill').style.width = pct + '%';
-      document.getElementById('micDbText').textContent = approxDb + ' dB';
-
-      const threshold = parseFloat(document.getElementById('micSensitivity').value);
-      const now = performance.now();
-
-      if (peak > threshold && highFreqEnergy > 0.14 && (now - lastTriggerCooldown) > 2200) {
-        state.lastAcousticStrikeTime = now;
-        state.lastAcousticPeak = peak;
-
-        // If camera is off, mic alone triggers shot calculation with acoustic smash factor!
-        if (!state.camActive) {
-          lastTriggerCooldown = now;
-          const speedScale = 0.88 + Math.min(0.28, (peak - threshold) * 0.65);
-          launchBallFromSensors({
-            lateralBias: (Math.random() - 0.5) * 8,
-            speedMultiplier: speedScale,
-            syncType: 'MIC'
-          });
+        // 1. Time-domain sharp transient peak (club-ball click is < 15ms impulse)
+        let peakAmp = 0;
+        for (let i = 0; i < state.timeData.length; i++) {
+          const v = Math.abs(state.timeData[i] - 128) / 128;
+          if (v > peakAmp) peakAmp = v;
         }
-      }
 
-      requestAnimationFrame(monitorAudioLoop);
+        // 2. High-frequency acoustic energy (2.2 kHz - 9 kHz clubface "crack")
+        // Filters out low-end footsteps, wind rumble, and distant speech
+        let highFreqSum = 0;
+        let lowFreqSum = 0;
+        const binCount = state.freqData.length;
+        for (let i = 0; i < binCount; i++) {
+          if (i < 12) lowFreqSum += state.freqData[i];
+          else if (i >= 24 && i <= 115) highFreqSum += state.freqData[i];
+        }
+        const avgHigh = highFreqSum / 92;
+        const avgLow = Math.max(1, lowFreqSum / 12);
+        const crackRatio = avgHigh / avgLow;
+
+        // Combine transient impulse + high-frequency strike signature
+        const rawScore = Math.min(100, Math.round((peakAmp * 85) + (avgHigh * 0.45)));
+        rollingNoiseFloor = rollingNoiseFloor * 0.96 + rawScore * 0.04;
+
+        micBarFill.style.width = rawScore + '%';
+        micDbText.textContent = rawScore + '%';
+
+        const micThreshold = Number(micThreshSlider.value);
+        const isSharpSpike = (rawScore - rollingNoiseFloor) > 22;
+
+        if (rawScore >= micThreshold && isSharpSpike && crackRatio > 0.55) {
+          state.lastAcousticStrikeTime = performance.now();
+          state.peakStrikeEnergy = Math.max(state.peakStrikeEnergy, rawScore);
+          evaluateSynchronizedTrigger();
+        } else if (performance.now() - state.lastAcousticStrikeTime > 260) {
+          state.peakStrikeEnergy = 0;
+        }
+
+        requestAnimationFrame(sampleAudio);
+      };
+      requestAnimationFrame(sampleAudio);
     }
 
-    // ==========================================
-    // 3. BALLISTICS & REAL-TIME FLIGHT PHYSICS
-    // ==========================================
-    function launchBallFromSensors({ lateralBias = 0, speedMultiplier = 1.0, syncType = 'SIM' }) {
-      const club = document.getElementById('clubSelect').value;
-      const profile = CLUB_PROFILES[club];
+    function updateGateBanner() {
+      if (state.camActive && state.micActive) {
+        gateStateText.textContent = 'ARMED — WAITING FOR IMPACT SOUND + BALL MOVE';
+        gateStateText.style.color = '#00ff88';
+      } else if (state.camActive || state.micActive) {
+        gateStateText.textContent = 'PARTIAL — ENABLE BOTH CAM & MIC TO ARM';
+        gateStateText.style.color = '#ffd166';
+      }
+    }
 
-      const ballSpeedMph = +(profile.speed * speedMultiplier * (0.96 + Math.random() * 0.08)).toFixed(1);
-      const launchAngle = +(profile.launch + (Math.random() - 0.5) * 2.4).toFixed(1);
-      const sideSpinRpm = Math.round((lateralBias * 145) + (Math.random() - 0.5) * 900);
+    // =========================================================================
+    // 3. STRICT DUAL-SENSOR SYNCHRONIZATION GATE (SOUND + BALL MOVEMENT ONLY)
+    // =========================================================================
+    function evaluateSynchronizedTrigger() {
+      const now = performance.now();
 
-      // Physics carry calculation (yards)
-      const vMps = ballSpeedMph * 0.44704;
-      const rad = (launchAngle * Math.PI) / 180;
+      // Prevent double triggers during active flight or cooldown
+      if (now - state.lastShotTimestamp < state.cooldownMs) return;
+
+      // Require BOTH Camera and Microphone to be active for live shot detection
+      if (!state.camActive || !state.micActive) return;
+
+      // Require a ball to have been settled on the tee before impact
+      if (state.ballSettledFrames < 6) return;
+
+      // Require BOTH the acoustic club impact AND ball departure motion within a 220ms window
+      const soundAge = now - state.lastAcousticStrikeTime;
+      const motionAge = now - state.lastBallMotionTime;
+
+      if (soundAge <= 220 && motionAge <= 220) {
+        state.lastShotTimestamp = now;
+        // Reset settled ball state so it cannot re-trigger until a new ball is placed
+        state.ballSettledFrames = 0;
+        state.ballDetected = false;
+        state.ballBox = null;
+
+        launchCalculatedShot(state.peakStrikeEnergy, state.peakBallVelocityPx, state.launchDirectionAngle);
+
+        // Reset transient buffers
+        state.lastAcousticStrikeTime = 0;
+        state.lastBallMotionTime = 0;
+        state.peakStrikeEnergy = 0;
+        state.peakBallVelocityPx = 0;
+      }
+    }
+
+    // =========================================================================
+    // 4. BALLISTICS & REAL-TIME SPEED-SCALED FLIGHT ENGINE
+    // =========================================================================
+    function launchCalculatedShot(acousticEnergy, motionVelocity, dirAngleDeg) {
+      const clubKey = document.getElementById('clubSelect').value;
+      const profile = CLUB_PROFILES[clubKey];
+
+      // Fuse acoustic impact loudness (55%) + visual ball departure speed (45%)
+      const intensityFactor = Math.min(1.18, Math.max(0.72,
+        0.68 + ((acousticEnergy / 100) * 0.28) + ((motionVelocity / 100) * 0.24)
+      ));
+
+      const ballSpeedMph = +(profile.baseBallMph * intensityFactor).toFixed(1);
+      const clubSpeedMph = +(ballSpeedMph / profile.smash).toFixed(1);
+      const launchDeg = +(profile.launchDeg + (Math.random() * 1.8 - 0.9)).toFixed(1);
+
+      // Physics-inspired carry distance & apex calculation
+      const ballSpeedMps = ballSpeedMph * 0.44704;
+      const launchRad = (launchDeg * Math.PI) / 180;
       const g = 9.81;
-      // Aerodynamic lift & drag approximation
-      const liftBonus = 1 + (profile.spin / 18000) * 0.28;
-      const carryMeters = ((vMps * vMps * Math.sin(2 * rad)) / g) * liftBonus * 1.18;
-      const carryYards = Math.round(carryMeters * 1.09361);
-      const rolloutYards = Math.round(carryYards * (club === 'Driver' ? 0.11 : 0.04));
+
+      // Empirical aerodynamic carry model tuned to club profile
+      const vacuumRangeYards = ((ballSpeedMps * ballSpeedMps * Math.sin(2 * launchRad)) / g) * 1.09361;
+      const carryYards = Math.round(Math.min(profile.maxYards * 1.15, vacuumRangeYards * 0.78 + profile.maxYards * 0.24 * intensityFactor));
+      const rolloutYards = Math.round(carryYards * (clubKey === 'Driver' ? 0.09 : clubKey.includes('Iron') ? 0.04 : 0.015));
       const totalYards = carryYards + rolloutYards;
 
-      // Lateral curve in yards
-      const startDirectionYds = lateralBias * 1.2;
-      const curveYds = Math.round((sideSpinRpm / 1000) * (carryYards * 0.065));
-      const finalOfflineYds = Math.round(startDirectionYds + curveYds);
+      // Max apex height in feet
+      const apexMeters = (Math.pow(ballSpeedMps * Math.sin(launchRad), 2)) / (2 * g);
+      const apexFeet = Math.round(apexMeters * 3.28084 * 0.86);
 
-      // Determine Shot Shape name
-      let shape = 'Straight';
-      if (curveYds < -14) shape = 'Hook';
-      else if (curveYds < -4) shape = 'Draw';
-      else if (curveYds > 14) shape = 'Slice';
-      else if (curveYds > 4) shape = 'Fade';
+      // Real-time flight duration derived from actual horizontal velocity & air drag
+      const avgHorizSpeedYdsPerSec = (ballSpeedMps * Math.cos(launchRad) * 1.09361) * 0.72;
+      const flightDurationSec = Math.max(1.6, Math.min(6.8, +(carryYards / avgHorizSpeedYdsPerSec).toFixed(2)));
 
-      // Real-time flight duration based on actual ball speed & carry distance!
-      // Faster ball speeds cover distance quicker; higher apex hangs longer.
-      const realFlightSeconds = Math.max(2.2, Math.min(6.8, (carryYards / (ballSpeedMph * 0.42))));
+      // Lateral curve (Draw / Fade / Straight)
+      const curveYards = Math.round(dirAngleDeg * 0.65);
+      const curveType = Math.abs(curveYards) <= 2 ? 'STRAIGHT' : (curveYards < 0 ? `${Math.abs(curveYards)}Y DRAW` : `${curveYards}Y FADE`);
 
       const shot = {
-        id: state.shots.length + 1,
-        club,
-        ballSpeedMph,
-        launchAngle,
+        club: clubKey,
         carryYards,
         totalYards,
-        startDirectionYds,
-        curveYds,
-        finalOfflineYds,
-        shape,
-        syncType,
-        apexYards: Math.round(carryYards * Math.tan(rad) * 0.36),
-        durationSec: realFlightSeconds,
+        ballSpeedMph,
+        clubSpeedMph,
+        launchDeg,
+        apexFeet,
+        curveYards,
+        curveType,
+        flightDurationSec,
         startTime: performance.now(),
         progress: 0,
+        trailPoints: [],
         completed: false
       };
 
-      state.activeFlight = shot;
-      state.shots.unshift(shot);
-      spawnImpactParticles();
-      updateMetricsDisplay(shot, true);
-      renderHistoryTable();
+      state.activeShot = shot;
+      spawnImpactSparks();
+      updateMetricsUI(shot);
+      showToast(`🏌️ IMPACT! ${clubKey} • ${ballSpeedMph} MPH • ${carryYards} YDS`);
     }
 
-    document.getElementById('simShotBtn').addEventListener('click', () => {
-      launchBallFromSensors({
-        lateralBias: (Math.random() - 0.5) * 14,
-        speedMultiplier: 0.94 + Math.random() * 0.14,
-        syncType: state.micActive ? 'MIC+SIM' : 'SIM'
-      });
+    function updateMetricsUI(shot) {
+      document.getElementById('valCarry').textContent = shot.carryYards;
+      document.getElementById('valTotal').textContent = shot.totalYards;
+      document.getElementById('valBallSpeed').textContent = shot.ballSpeedMph;
+      document.getElementById('valClubSpeed').textContent = shot.clubSpeedMph;
+      document.getElementById('valLaunch').textContent = shot.launchDeg + '°';
+      document.getElementById('valSpin').textContent = Math.abs(shot.curveYards) + 'y';
+      document.getElementById('valCurveLabel').textContent = shot.curveType;
+      document.getElementById('flightStatusText').textContent = `IN FLIGHT (${shot.ballSpeedMph} MPH)`;
+    }
+
+    document.getElementById('btnSimShot').addEventListener('click', () => {
+      launchCalculatedShot(84, 72, (Math.random() * 14) - 7);
     });
 
-    // ==========================================
-    // 4. VIVID GAME-LIKE 3D ARCADE RADAR RENDERER
-    // ==========================================
-    function spawnImpactParticles() {
+    document.getElementById('btnClearTraces').addEventListener('click', () => {
+      state.shotHistory = [];
+      state.activeShot = null;
+      document.getElementById('liveCarryHud').textContent = '0.0';
+      document.getElementById('liveApexHud').textContent = '0';
+      document.getElementById('liveTimeHud').textContent = '0.0';
+      document.getElementById('flightStatusText').textContent = 'READY ON TEE';
+    });
+
+    // =========================================================================
+    // 5. VIVID GAME-LIKE 3D ARCADE RADAR RENDERER
+    // =========================================================================
+    function spawnImpactSparks() {
+      const W = radarCanvas.width || 800;
+      const H = radarCanvas.height || 500;
+      const teeX = W * 0.5;
+      const teeY = H * 0.90;
+
       for (let i = 0; i < 28; i++) {
-        const angle = -Math.PI * Math.random();
-        const spd = 1.5 + Math.random() * 4.5;
+        const angle = -Math.PI + Math.random() * Math.PI;
+        const speed = 2 + Math.random() * 6;
         state.particles.push({
-          x: 0.5,
-          y: 0.91,
-          vx: Math.cos(angle) * spd * 0.004,
-          vy: Math.sin(angle) * spd * 0.006,
+          x: teeX,
+          y: teeY,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 1.5,
           life: 1.0,
-          color: i % 2 === 0 ? '#00e676' : '#00e5ff'
+          color: i % 2 === 0 ? '#00ff88' : '#00e1ff'
         });
       }
     }
 
-    function project3DToRadar(yardsForward, yardsOffline, yardsHeight, w, h) {
-      const maxRangeYards = 340;
-      const t = Math.min(1.05, Math.max(0, yardsForward / maxRangeYards));
-      // Perspective foreshortening
-      const perspective = 1 - t * 0.62;
-      const groundY = h * 0.91 - (Math.pow(t, 0.82) * (h * 0.76));
-      const x = (w * 0.5) + (yardsOffline * (w / 145) * perspective);
-      const y = groundY - (yardsHeight * (h / 115) * perspective);
-      return { x, y, groundY, perspective, t };
+    // Project 3D fairway coordinates (yards) onto 2D perspective radar canvas
+    function projectFairway(yardsDownrange, lateralYards, heightFeet, W, H) {
+      const maxRange = 320;
+      const t = Math.min(1.08, Math.max(0, yardsDownrange / maxRange));
+      // Non-linear perspective compression downrange
+      const persp = Math.pow(t, 0.78);
+
+      const teeY = H * 0.90;
+      const horizonY = H * 0.16;
+      const groundY = teeY - persp * (teeY - horizonY);
+
+      // Fairway narrows toward the horizon
+      const scaleX = (1 - persp * 0.68) * (W * 0.0085);
+      const screenX = (W * 0.5) + lateralYards * scaleX;
+
+      // Vertical elevation offset for 3D arc height
+      const heightScale = (1 - persp * 0.55) * (H * 0.0024);
+      const screenY = groundY - heightFeet * heightScale;
+
+      return { x: screenX, y: screenY, groundY, scale: Math.max(0.28, 1 - persp * 0.68) };
     }
 
     function renderRadarLoop(now) {
       const rect = radarCanvas.getBoundingClientRect();
-      if (radarCanvas.width !== rect.width || radarCanvas.height !== rect.height) {
-        radarCanvas.width = rect.width;
-        radarCanvas.height = rect.height;
+      if (radarCanvas.width !== Math.floor(rect.width) || radarCanvas.height !== Math.floor(rect.height)) {
+        radarCanvas.width = Math.max(320, Math.floor(rect.width));
+        radarCanvas.height = Math.max(220, Math.floor(rect.height));
       }
-      const w = radarCanvas.width;
-      const h = radarCanvas.height;
 
-      radarCtx.clearRect(0, 0, w, h);
+      const W = radarCanvas.width;
+      const H = radarCanvas.height;
+      rCtx.clearRect(0, 0, W, H);
 
-      // 1. Vivid Arcade Horizon & Sky Glow
-      const skyGrad = radarCtx.createLinearGradient(0, 0, 0, h * 0.25);
+      // 1. Sky / Stadium Horizon Glow
+      const skyGrad = rCtx.createLinearGradient(0, 0, 0, H * 0.25);
       skyGrad.addColorStop(0, '#040911');
-      skyGrad.addColorStop(1, '#0c271d');
-      radarCtx.fillStyle = skyGrad;
-      radarCtx.fillRect(0, 0, w, h * 0.25);
+      skyGrad.addColorStop(1, '#0b2229');
+      rCtx.fillStyle = skyGrad;
+      rCtx.fillRect(0, 0, W, H * 0.25);
 
-      // Subtle glowing horizon line
-      radarCtx.strokeStyle = 'rgba(0, 229, 255, 0.35)';
-      radarCtx.lineWidth = 1.5;
-      radarCtx.beginPath();
-      radarCtx.moveTo(0, h * 0.15);
-      radarCtx.lineTo(w, h * 0.15);
-      radarCtx.stroke();
+      // 2. Alternating Vivid Mowed Turf Stripes (Every 25 Yards)
+      for (let yd = 0; yd < 300; yd += 25) {
+        const p1Left = projectFairway(yd, -42, 0, W, H);
+        const p1Right = projectFairway(yd, 42, 0, W, H);
+        const p2Left = projectFairway(yd + 25, -42, 0, W, H);
+        const p2Right = projectFairway(yd + 25, 42, 0, W, H);
 
-      // 2. Fairway Trapezoid & Mowed Turf Stripes
-      const topLeft = project3DToRadar(340, -55, 0, w, h);
-      const topRight = project3DToRadar(340, 55, 0, w, h);
-      const botLeft = project3DToRadar(0, -55, 0, w, h);
-      const botRight = project3DToRadar(0, 55, 0, w, h);
+        rCtx.beginPath();
+        rCtx.moveTo(p1Left.x, p1Left.y);
+        rCtx.lineTo(p1Right.x, p1Right.y);
+        rCtx.lineTo(p2Right.x, p2Right.y);
+        rCtx.lineTo(p2Left.x, p2Left.y);
+        rCtx.closePath();
 
-      radarCtx.save();
-      radarCtx.beginPath();
-      radarCtx.moveTo(botLeft.x, botLeft.y);
-      radarCtx.lineTo(topLeft.x, topLeft.y);
-      radarCtx.lineTo(topRight.x, topRight.y);
-      radarCtx.lineTo(botRight.x, botRight.y);
-      radarCtx.closePath();
-      radarCtx.clip();
-
-      // Alternating mowed fairway bands every 25 yards
-      for (let d = 0; d < 340; d += 25) {
-        const p1 = project3DToRadar(d, 0, 0, w, h);
-        const p2 = project3DToRadar(d + 25, 0, 0, w, h);
-        radarCtx.fillStyle = (d / 25) % 2 === 0
-          ? 'rgba(0, 230, 118, 0.09)'
-          : 'rgba(0, 150, 90, 0.04)';
-        radarCtx.fillRect(0, p2.groundY, w, p1.groundY - p2.groundY);
-      }
-      radarCtx.restore();
-
-      // Fairway Neon Borders
-      radarCtx.strokeStyle = 'rgba(0, 230, 118, 0.35)';
-      radarCtx.lineWidth = 2;
-      radarCtx.beginPath();
-      radarCtx.moveTo(botLeft.x, botLeft.y);
-      radarCtx.lineTo(topLeft.x, topLeft.y);
-      radarCtx.moveTo(botRight.x, botRight.y);
-      radarCtx.lineTo(topRight.x, topRight.y);
-      radarCtx.stroke();
-
-      // Center Aim Line
-      radarCtx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-      radarCtx.setLineDash([5, 6]);
-      radarCtx.beginPath();
-      radarCtx.moveTo(w * 0.5, h * 0.91);
-      radarCtx.lineTo(w * 0.5, topLeft.y);
-      radarCtx.stroke();
-      radarCtx.setLineDash([]);
-
-      // 3. Distance Arcs & Glowing Yardage Markers
-      const distStep = state.unit === 'yards' ? 50 : 50;
-      for (let dist = 50; dist <= 300; dist += distStep) {
-        const yards = state.unit === 'yards' ? dist : dist * 1.09361;
-        const leftArc = project3DToRadar(yards, -52, 0, w, h);
-        const rightArc = project3DToRadar(yards, 52, 0, w, h);
-        const centerArc = project3DToRadar(yards, 0, 0, w, h);
-
-        radarCtx.strokeStyle = 'rgba(0, 229, 255, 0.22)';
-        radarCtx.lineWidth = 1;
-        radarCtx.beginPath();
-        radarCtx.moveTo(leftArc.x, leftArc.groundY);
-        radarCtx.quadraticCurveTo(centerArc.x, centerArc.groundY + 6, rightArc.x, rightArc.groundY);
-        radarCtx.stroke();
-
-        // Distance Badge
-        radarCtx.fillStyle = 'rgba(0, 229, 255, 0.85)';
-        radarCtx.font = 'bold 11px sans-serif';
-        radarCtx.fillText(`${dist}${state.unit === 'yards' ? 'y' : 'm'}`, leftArc.x + 6, leftArc.groundY - 3);
+        rCtx.fillStyle = (yd / 25) % 2 === 0 ? 'rgba(0, 210, 110, 0.14)' : 'rgba(0, 140, 80, 0.08)';
+        rCtx.fill();
       }
 
-      // 4. Target Green & Pin (Closest to Pin or 150y Target)
-      const mode = document.getElementById('modeSelect').value;
-      const pinYards = mode === 'ctp' ? 150 : 200;
-      const pinPos = project3DToRadar(pinYards, 0, 0, w, h);
+      // 3. Glowing Neon Fairway Boundary Rails & Centerline
+      const nearL = projectFairway(0, -42, 0, W, H);
+      const farL = projectFairway(300, -42, 0, W, H);
+      const nearR = projectFairway(0, 42, 0, W, H);
+      const farR = projectFairway(300, 42, 0, W, H);
+      const nearC = projectFairway(0, 0, 0, W, H);
+      const farC = projectFairway(300, 0, 0, W, H);
 
-      // Glowing Target Ring
-      radarCtx.strokeStyle = 'rgba(255, 171, 0, 0.65)';
-      radarCtx.lineWidth = 2;
-      radarCtx.beginPath();
-      radarCtx.ellipse(pinPos.x, pinPos.groundY, 24 * pinPos.perspective, 8 * pinPos.perspective, 0, 0, Math.PI * 2);
-      radarCtx.stroke();
+      rCtx.strokeStyle = 'rgba(0, 255, 136, 0.45)';
+      rCtx.lineWidth = 2;
+      rCtx.beginPath();
+      rCtx.moveTo(nearL.x, nearL.y); rCtx.lineTo(farL.x, farL.y);
+      rCtx.moveTo(nearR.x, nearR.y); rCtx.lineTo(farR.x, farR.y);
+      rCtx.stroke();
 
-      // Flagstick
-      radarCtx.strokeStyle = '#ffffff';
-      radarCtx.lineWidth = 2;
-      radarCtx.beginPath();
-      radarCtx.moveTo(pinPos.x, pinPos.groundY);
-      radarCtx.lineTo(pinPos.x, pinPos.groundY - 24 * pinPos.perspective);
-      radarCtx.stroke();
+      rCtx.strokeStyle = 'rgba(0, 225, 255, 0.22)';
+      rCtx.setLineDash([6, 8]);
+      rCtx.beginPath();
+      rCtx.moveTo(nearC.x, nearC.y); rCtx.lineTo(farC.x, farC.y);
+      rCtx.stroke();
+      rCtx.setLineDash([]);
 
-      radarCtx.fillStyle = '#ff5252';
-      radarCtx.beginPath();
-      radarCtx.moveTo(pinPos.x, pinPos.groundY - 24 * pinPos.perspective);
-      radarCtx.lineTo(pinPos.x + 12 * pinPos.perspective, pinPos.groundY - 19 * pinPos.perspective);
-      radarCtx.lineTo(pinPos.x, pinPos.groundY - 14 * pinPos.perspective);
-      radarCtx.fill();
+      // 4. Distance Yardage Arcs (50, 100, 150, 200, 250, 300 YDS)
+      [50, 100, 150, 200, 250, 300].forEach(yd => {
+        const left = projectFairway(yd, -42, 0, W, H);
+        const right = projectFairway(yd, 42, 0, W, H);
 
-      // 5. Radar Sweep Pulse at Tee Box
-      state.radarSweepAngle = (state.radarSweepAngle + 0.03) % (Math.PI * 2);
-      const pulseRadius = 14 + Math.sin(state.radarSweepAngle) * 6;
-      radarCtx.strokeStyle = 'rgba(0, 230, 118, 0.5)';
-      radarCtx.lineWidth = 2;
-      radarCtx.beginPath();
-      radarCtx.ellipse(w * 0.5, h * 0.91, pulseRadius * 1.8, pulseRadius * 0.65, 0, 0, Math.PI * 2);
-      radarCtx.stroke();
+        rCtx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+        rCtx.lineWidth = 1.2;
+        rCtx.beginPath();
+        rCtx.moveTo(left.x, left.y);
+        rCtx.lineTo(right.x, right.y);
+        rCtx.stroke();
 
-      // 6. Draw Historical Shot Tracers
-      const maxTrails = parseInt(document.getElementById('trailPersist').value, 10);
-      const historyToDraw = state.shots.slice(0, maxTrails).reverse();
-
-      historyToDraw.forEach((shot) => {
-        const isCurrent = state.activeFlight && state.activeFlight.id === shot.id;
-        if (isCurrent && !shot.completed) {
-          const elapsed = (now - shot.startTime) / 1000;
-          shot.progress = Math.min(1, elapsed / shot.durationSec);
-          if (shot.progress >= 1) {
-            shot.completed = true;
-            document.getElementById('flightStatusBadge').textContent = `LANDED • ${formatDist(shot.carryYards)}`;
-            updateMetricsDisplay(shot, false);
-          } else {
-            const liveYards = Math.round(shot.carryYards * shot.progress);
-            document.getElementById('flightStatusBadge').textContent = `IN FLIGHT • ${formatDist(liveYards)}`;
-            document.getElementById('valCarry').textContent = formatDistValue(liveYards);
-          }
-        }
-
-        drawShotTrajectory(shot, w, h, isCurrent);
+        rCtx.fillStyle = 'rgba(0, 255, 136, 0.85)';
+        rCtx.font = 'bold 11px Segoe UI, sans-serif';
+        rCtx.fillText(`${yd}y`, right.x + 6, right.y + 4);
       });
 
-      // 7. Impact Spark Particles
+      // 5. Closest-To-Pin Target Green & Animated Flagstick at 165y
+      const pin = projectFairway(state.pinDistanceYards, 0, 0, W, H);
+      rCtx.fillStyle = 'rgba(0, 255, 136, 0.22)';
+      rCtx.beginPath();
+      rCtx.ellipse(pin.x, pin.y, 26 * pin.scale, 10 * pin.scale, 0, 0, Math.PI * 2);
+      rCtx.fill();
+      rCtx.strokeStyle = '#00ff88';
+      rCtx.stroke();
+
+      // Flagpole
+      rCtx.strokeStyle = '#ffffff';
+      rCtx.lineWidth = 2;
+      rCtx.beginPath();
+      rCtx.moveTo(pin.x, pin.y);
+      rCtx.lineTo(pin.x, pin.y - 26 * pin.scale);
+      rCtx.stroke();
+
+      // Fluttering Flag
+      const wave = Math.sin(now * 0.008) * 3;
+      rCtx.fillStyle = '#ff4757';
+      rCtx.beginPath();
+      rCtx.moveTo(pin.x, pin.y - 26 * pin.scale);
+      rCtx.lineTo(pin.x + 14 * pin.scale, pin.y - (21 - wave) * pin.scale);
+      rCtx.lineTo(pin.x, pin.y - 16 * pin.scale);
+      rCtx.closePath();
+      rCtx.fill();
+
+      // 6. Pulsing Holographic Tee Box Ring
+      const tee = projectFairway(0, 0, 0, W, H);
+      const teePulse = 10 + Math.sin(now * 0.006) * 3;
+      rCtx.strokeStyle = 'rgba(0, 225, 255, 0.75)';
+      rCtx.lineWidth = 2;
+      rCtx.beginPath();
+      rCtx.ellipse(tee.x, tee.y, teePulse * 1.5, teePulse * 0.65, 0, 0, Math.PI * 2);
+      rCtx.stroke();
+
+      // 7. Historical Shot Traces (Dimmed Cyan/Gold)
+      state.shotHistory.forEach(oldShot => {
+        drawShotTracer(oldShot, W, H, false);
+      });
+
+      // 8. Active Real-Time Speed-Scaled Ball Flight
+      if (state.activeShot) {
+        const s = state.activeShot;
+        const elapsedSec = (now - s.startTime) / 1000;
+        // Realistic deceleration curve: ball launches fast and slows slightly due to air drag
+        const rawProgress = Math.min(1, elapsedSec / s.flightDurationSec);
+        const easedProgress = 1 - Math.pow(1 - rawProgress, 1.28);
+        s.progress = easedProgress;
+
+        const currentYards = s.carryYards * easedProgress;
+        // Parabolic height curve peaking at 52% of downrange flight
+        const heightNorm = 4 * easedProgress * (1 - easedProgress);
+        const currentApexFt = s.apexFeet * heightNorm;
+        // Progressive spin curve
+        const currentLateral = s.curveYards * Math.pow(easedProgress, 1.45);
+
+        const pos = projectFairway(currentYards, currentLateral, currentApexFt, W, H);
+        s.trailPoints.push({ x: pos.x, y: pos.y, groundY: pos.groundY, scale: pos.scale });
+
+        // Update Live Flight HUD in Real Time
+        document.getElementById('liveCarryHud').textContent = currentYards.toFixed(1);
+        document.getElementById('liveApexHud').textContent = Math.round(currentApexFt);
+        document.getElementById('liveTimeHud').textContent = Math.min(elapsedSec, s.flightDurationSec).toFixed(1);
+
+        drawShotTracer(s, W, H, true);
+
+        if (rawProgress >= 1 && !s.completed) {
+          s.completed = true;
+          state.shotHistory.push(s);
+          if (state.shotHistory.length > 6) state.shotHistory.shift();
+          state.activeShot = null;
+          document.getElementById('flightStatusText').textContent = `LANDED • ${s.carryYards} YDS`;
+        }
+      } else if (state.shotHistory.length === 0) {
+        // Draw resting ball on the tee
+        rCtx.fillStyle = '#ffffff';
+        rCtx.beginPath();
+        rCtx.arc(tee.x, tee.y - 3, 5.5, 0, Math.PI * 2);
+        rCtx.fill();
+      }
+
+      // 9. Impact Spark Particles
       for (let i = state.particles.length - 1; i >= 0; i--) {
-        const p = state.particles[i];
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vy += 0.00025; // gravity
-        p.life -= 0.035;
-        if (p.life <= 0) {
+        const pt = state.particles[i];
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.vy += 0.18;
+        pt.life -= 0.035;
+        if (pt.life <= 0) {
           state.particles.splice(i, 1);
           continue;
         }
-        radarCtx.fillStyle = p.color;
-        radarCtx.globalAlpha = p.life;
-        radarCtx.beginPath();
-        radarCtx.arc(p.x * w, p.y * h, 2.5, 0, Math.PI * 2);
-        radarCtx.fill();
-        radarCtx.globalAlpha = 1;
+        rCtx.globalAlpha = pt.life;
+        rCtx.fillStyle = pt.color;
+        rCtx.beginPath();
+        rCtx.arc(pt.x, pt.y, 2.6, 0, Math.PI * 2);
+        rCtx.fill();
+        rCtx.globalAlpha = 1;
       }
 
       requestAnimationFrame(renderRadarLoop);
     }
 
-    function drawShotTrajectory(shot, w, h, isCurrent) {
-      const steps = 60;
-      const maxStep = Math.max(1, Math.floor(steps * shot.progress));
+    function drawShotTracer(shot, W, H, isLive) {
+      if (shot.trailPoints.length < 2) return;
 
-      // Ground Shadow Path
-      radarCtx.beginPath();
-      for (let i = 0; i <= maxStep; i++) {
-        const u = i / steps;
-        const fwd = shot.carryYards * u;
-        const offline = (shot.startDirectionYds * u) + (shot.curveYds * Math.pow(u, 1.85));
-        const pt = project3DToRadar(fwd, offline, 0, w, h);
-        if (i === 0) radarCtx.moveTo(pt.x, pt.groundY);
-        else radarCtx.lineTo(pt.x, pt.groundY);
+      // Ground shadow path
+      rCtx.strokeStyle = isLive ? 'rgba(0, 0, 0, 0.45)' : 'rgba(0, 0, 0, 0.22)';
+      rCtx.lineWidth = isLive ? 3 : 1.5;
+      rCtx.beginPath();
+      shot.trailPoints.forEach((pt, idx) => {
+        if (idx === 0) rCtx.moveTo(pt.x, pt.groundY);
+        else rCtx.lineTo(pt.x, pt.groundY);
+      });
+      rCtx.stroke();
+
+      // Glowing 3D Ball Flight Arc
+      rCtx.save();
+      rCtx.strokeStyle = isLive ? '#00ff88' : 'rgba(0, 225, 255, 0.45)';
+      rCtx.lineWidth = isLive ? 4 : 2;
+      if (isLive) {
+        rCtx.shadowColor = '#00ff88';
+        rCtx.shadowBlur = 14;
       }
-      radarCtx.strokeStyle = isCurrent ? 'rgba(0, 0, 0, 0.55)' : 'rgba(0, 0, 0, 0.25)';
-      radarCtx.lineWidth = isCurrent ? 3 : 1.5;
-      radarCtx.stroke();
+      rCtx.beginPath();
+      shot.trailPoints.forEach((pt, idx) => {
+        if (idx === 0) rCtx.moveTo(pt.x, pt.y);
+        else rCtx.lineTo(pt.x, pt.y);
+      });
+      rCtx.stroke();
+      rCtx.restore();
 
-      // 3D Aerial Tracer Ribbon
-      radarCtx.beginPath();
-      let headPt = null;
-      for (let i = 0; i <= maxStep; i++) {
-        const u = i / steps;
-        const fwd = shot.carryYards * u;
-        const offline = (shot.startDirectionYds * u) + (shot.curveYds * Math.pow(u, 1.85));
-        // Parabolic flight arc with realistic apex skew (peaks around 62% of carry)
-        const height = shot.apexYards * 4 * u * (1 - u) * (0.85 + 0.3 * u);
-        const pt = project3DToRadar(fwd, offline, height, w, h);
-        headPt = pt;
-        if (i === 0) radarCtx.moveTo(pt.x, pt.y);
-        else radarCtx.lineTo(pt.x, pt.y);
-      }
+      // Ball Marker at Tip
+      const head = shot.trailPoints[shot.trailPoints.length - 1];
+      const radius = Math.max(3.5, (isLive ? 7.5 : 4.5) * head.scale);
 
-      if (isCurrent) {
-        radarCtx.shadowColor = '#00e676';
-        radarCtx.shadowBlur = 14;
-        radarCtx.strokeStyle = '#00e676';
-        radarCtx.lineWidth = 4;
-      } else {
-        radarCtx.shadowBlur = 0;
-        radarCtx.strokeStyle = 'rgba(0, 229, 255, 0.38)';
-        radarCtx.lineWidth = 2;
-      }
-      radarCtx.stroke();
-      radarCtx.shadowBlur = 0;
+      rCtx.fillStyle = isLive ? '#ffffff' : '#00e1ff';
+      rCtx.beginPath();
+      rCtx.arc(head.x, head.y, radius, 0, Math.PI * 2);
+      rCtx.fill();
 
-      // Glowing Golf Ball at current trajectory head
-      if (headPt) {
-        const r = Math.max(3, (isCurrent ? 6.5 : 4) * headPt.perspective);
-        if (isCurrent && !shot.completed) {
-          // Outer arcade aura
-          radarCtx.fillStyle = 'rgba(0, 230, 118, 0.35)';
-          radarCtx.beginPath();
-          radarCtx.arc(headPt.x, headPt.y, r * 2.1, 0, Math.PI * 2);
-          radarCtx.fill();
-        }
-        radarCtx.fillStyle = isCurrent ? '#ffffff' : '#00e5ff';
-        radarCtx.beginPath();
-        radarCtx.arc(headPt.x, headPt.y, r, 0, Math.PI * 2);
-        radarCtx.fill();
-
-        // Landing Callout Pill once landed
-        if (shot.completed && isCurrent) {
-          const label = `${formatDist(shot.carryYards)} (${shot.shape})`;
-          radarCtx.font = 'bold 12px sans-serif';
-          const tw = radarCtx.measureText(label).width;
-          radarCtx.fillStyle = 'rgba(8, 12, 16, 0.88)';
-          radarCtx.strokeStyle = '#00e676';
-          radarCtx.lineWidth = 1.5;
-          radarCtx.beginPath();
-          radarCtx.roundRect(headPt.x - tw / 2 - 8, headPt.y - 30, tw + 16, 22, 6);
-          radarCtx.fill();
-          radarCtx.stroke();
-
-          radarCtx.fillStyle = '#00e676';
-          radarCtx.fillText(label, headPt.x - tw / 2, headPt.y - 15);
-        }
+      if (!isLive) {
+        rCtx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        rCtx.font = 'bold 10px Segoe UI, sans-serif';
+        rCtx.fillText(`${shot.carryYards}y`, head.x + 6, head.y - 4);
       }
     }
 
     requestAnimationFrame(renderRadarLoop);
-
-    // ==========================================
-    // 5. METRICS, HISTORY TABLE, UNITS & LAYOUT
-    // ==========================================
-    function formatDistValue(yards) {
-      return state.unit === 'yards' ? Math.round(yards) : Math.round(yards * 0.9144);
-    }
-
-    function formatDist(yards) {
-      return `${formatDistValue(yards)}${state.unit === 'yards' ? 'y' : 'm'}`;
-    }
-
-    function formatSpeedValue(mph) {
-      return state.unit === 'yards' ? mph.toFixed(1) : (mph * 1.60934).toFixed(1);
-    }
-
-    function updateMetricsDisplay(shot, isLaunching) {
-      if (!shot) return;
-      document.getElementById('valCarry').textContent = isLaunching ? '0' : formatDistValue(shot.carryYards);
-      document.getElementById('valTotal').textContent = formatDistValue(shot.totalYards);
-      document.getElementById('valSpeed').textContent = formatSpeedValue(shot.ballSpeedMph);
-      document.getElementById('valLaunch').textContent = shot.launchAngle.toFixed(1) + '°';
-      document.getElementById('valShape').textContent = shot.shape;
-
-      const curveVal = formatDistValue(Math.abs(shot.curveYds));
-      const dir = shot.curveYds < 0 ? 'L' : (shot.curveYds > 0 ? 'R' : '');
-      document.getElementById('valCurve').textContent = `${curveVal}${state.unit === 'yards' ? 'y' : 'm'} ${dir}`;
-    }
-
-    function renderHistoryTable() {
-      const tbody = document.getElementById('historyBody');
-      document.getElementById('shotCount').textContent = state.shots.length;
-      tbody.innerHTML = state.shots.map(s => `
-        <tr>
-          <td>${s.id}</td>
-          <td><strong>${s.club}</strong></td>
-          <td style="color:var(--accent); font-weight:700;">${formatDist(s.carryYards)}</td>
-          <td>${formatSpeedValue(s.ballSpeedMph)}</td>
-          <td><span class="shape-pill">${s.shape}</span></td>
-          <td style="font-size:0.7rem; color:var(--cyan);">${s.syncType}</td>
-        </tr>
-      `).join('');
-    }
-
-    // Layout Toggle (Mobile vs Desktop)
-    document.getElementById('layoutToggleBtn').addEventListener('click', (e) => {
-      state.desktopMode = !state.desktopMode;
-      document.body.classList.toggle('desktop-mode', state.desktopMode);
-      e.target.textContent = state.desktopMode ? '🖥️ Desktop View' : '📱 Mobile View';
-    });
-
-    // Settings Modal
-    const modal = document.getElementById('settingsModal');
-    document.getElementById('openSettingsBtn').addEventListener('click', () => modal.classList.add('open'));
-    document.getElementById('closeSettingsBtn').addEventListener('click', () => modal.classList.remove('open'));
-
-    document.getElementById('unitYardsBtn').addEventListener('click', () => {
-      state.unit = 'yards';
-      document.getElementById('unitYardsBtn').classList.add('active');
-      document.getElementById('unitMetersBtn').classList.remove('active');
-      document.getElementById('unitDist1').textContent = 'yds';
-      document.getElementById('unitDist2').textContent = 'yds';
-      document.getElementById('unitSpeed').textContent = 'mph';
-      if (state.shots[0]) updateMetricsDisplay(state.shots[0], false);
-      renderHistoryTable();
-    });
-
-    document.getElementById('unitMetersBtn').addEventListener('click', () => {
-      state.unit = 'meters';
-      document.getElementById('unitMetersBtn').classList.add('active');
-      document.getElementById('unitYardsBtn').classList.remove('active');
-      document.getElementById('unitDist1').textContent = 'm';
-      document.getElementById('unitDist2').textContent = 'm';
-      document.getElementById('unitSpeed').textContent = 'km/h';
-      if (state.shots[0]) updateMetricsDisplay(state.shots[0], false);
-      renderHistoryTable();
-    });
-
-    document.getElementById('clearShotsBtn').addEventListener('click', () => {
-      state.shots = [];
-      state.activeFlight = null;
-      renderHistoryTable();
-      document.getElementById('flightStatusBadge').textContent = 'READY ON TEE';
-    });
-
-    document.getElementById('exportCsvBtn').addEventListener('click', () => {
-      if (!state.shots.length) return alert('No shots recorded yet.');
-      const header = 'Shot,Club,Carry_Yds,Total_Yds,BallSpeed_Mph,Launch_Deg,Curve_Yds,Shape,SyncMode\n';
-      const rows = state.shots.map(s =>
-        `${s.id},${s.club},${s.carryYards},${s.totalYards},${s.ballSpeedMph},${s.launchAngle},${s.curveYds},${s.shape},${s.syncType}`
-      ).join('\n');
-      const blob = new Blob([header + rows], { type: 'text/csv' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'yard_launch_session.csv';
-      a.click();
-    });
   </script>
 </body>
 </html>
